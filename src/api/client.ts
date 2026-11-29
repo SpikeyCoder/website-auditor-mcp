@@ -137,6 +137,12 @@ export interface WaApiClientLike {
   getRemainingQuota(): Promise<RateLimit | null>;
   getChanges(params: GetChangesParams): Promise<Changes>;
   /**
+   * Whether to offer the track-a-competitor step on a reply (POST /api/mcp/next-step).
+   * The API decides; any shape but its documented one is read as no step. A short
+   * deadline of the caller's own: the reply it rides on never waits long for it.
+   */
+  getNextStep(params: { tool: string; site: string; surface?: string; timeoutMs?: number }): Promise<unknown>;
+  /**
    * Raw AI-visibility snapshot series for a domain (Pro endpoint), oldest
    * first. Unlike getChanges this does NOT collapse to a single delta or throw
    * on short history — trend logic decides what enough data means.
@@ -488,6 +494,13 @@ export class WaApiClient implements WaApiClientLike {
     if (typeof body.used === "number") result.used = body.used;
     if (typeof body.remaining === "number") result.remaining = body.remaining;
     return result;
+  }
+
+  async getNextStep(params: { tool: string; site: string; surface?: string; timeoutMs?: number }): Promise<unknown> {
+    const url = new URL(`${this.cfg.apiBaseUrl}/api/mcp/next-step`);
+    return this.requestJson("POST", url, { tool: params.tool, site: params.site, ...(params.surface ? { surface: params.surface } : {}) }, {
+      timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined,
+    });
   }
 
   async getMonitoringStatus(opts: MonitoringReadOptions = {}): Promise<MonitoringStatus> {

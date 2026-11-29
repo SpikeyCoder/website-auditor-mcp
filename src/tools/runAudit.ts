@@ -18,6 +18,7 @@ import { normalizeDomain } from "../api/domain.js";
 import { WaApiError } from "../api/errors.js";
 import { startWeeklyChanges, invalidateWeeklyChanges, NO_WEEKLY, type PendingWeekly } from "./weeklyChanges.js";
 import { freeNextSteps, nextStepsSentence, uncheckedEnginesNote } from "./nextSteps.js";
+import { nextStepField } from "./nextStep.js";
 import { gateAuditTool, fromApiError, ok, err, type ToolDeps, type ToolResult } from "./context.js";
 
 export interface RunAuditArgs {
@@ -104,6 +105,9 @@ async function runAuditChecked(
   }
 
   // No `summary` on this reply: the link's note rides in `dashboard.note`.
-  const [link, weekly] = await Promise.all([dashboardLink(deps, "run_audit", args.domain), weeklyRead.result()]);
-  return ok({ ...toAuditSummary(response.report, { siteUrl: deps.config.siteUrl }), ...dashboardField(link), ...weekly });
+  // The offer to track the site (nextStep.ts), asked for beside the others now that the audit has succeeded.
+  const [link, weekly, next] = await Promise.all([
+    dashboardLink(deps, "run_audit", args.domain), weeklyRead.result(), nextStepField(deps, { tool: "run_audit", domain: args.domain }),
+  ]);
+  return ok({ ...toAuditSummary(response.report, { siteUrl: deps.config.siteUrl }), ...dashboardField(link), ...weekly, ...next });
 }

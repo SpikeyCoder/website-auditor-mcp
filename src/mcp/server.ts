@@ -4,10 +4,13 @@
  * ToolResult as an MCP CallToolResult (with `isError` on failures so agents can
  * react). Adding P1 tools is a matter of extending the dispatch map.
  */
+import type { ZodRawShape } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { EFFECTS, SERVED_TOOLS, descriptionFor, titleFor, type ToolSpec } from "../tools/registry.js";
 import { neutralShape } from "../tools/neutralSchemas.js";
+import { nextStepDirectoryField } from "../tools/outputSchemas.js";
+import { isDirectoryChannel } from "../config.js";
 import type { ToolResult } from "../tools/context.js";
 import type { ToolDeps } from "../tools/context.js";
 import { getAiVisibility } from "../tools/getAiVisibility.js";
@@ -181,6 +184,20 @@ function safeEmit(events: EventSink, event: McpEvent): void {
  */
 export const MAX_TOOL_INPUT_ELEMENTS = 1000;
 
+/**
+ * A shape as the directory surfaces publish it: `next_step` without its trial date. One object per
+ * original shape, so neutralShape's identity cache still holds across the servers a host creates.
+ */
+const directoryShapes = new WeakMap<ZodRawShape, ZodRawShape>();
+export function directoryShape(shape: ZodRawShape): ZodRawShape {
+  let made = directoryShapes.get(shape);
+  if (!made) {
+    made = { ...shape, next_step: nextStepDirectoryField };
+    directoryShapes.set(shape, made);
+  }
+  return made;
+}
+
 export function createServer(deps: ToolDeps): McpServer {
   // Config-derived, and carries ?source=mcp so a key minted from this link is
   // attributable to the MCP (website-auditor-api stamps acquisition_channel).
@@ -222,6 +239,8 @@ export function createServer(deps: ToolDeps): McpServer {
   };
 
   const neutral = deps.config.toolCopy === "neutral";
+  const directory = isDirectoryChannel(deps.config);
+  const forSurface = (shape: ZodRawShape): ZodRawShape => (directory && "next_step" in shape ? directoryShape(shape) : shape);
   for (const spec of SERVED_TOOLS) {
     const handler = HANDLERS[spec.name];
     if (!handler) continue;
@@ -252,7 +271,8 @@ export function createServer(deps: ToolDeps): McpServer {
         // results"); the SDK also validates `structuredContent` against it on
         // success, which is why the schemas in outputSchemas.ts are written to
         // match reality rather than to tighten it.
-        ...(spec.outputSchema ? { outputSchema: neutral ? neutralShape(spec.outputSchema) : spec.outputSchema } : {}),
+        // On the directory surfaces `next_step` is published without its trial date (see nextStepDirectoryField).
+        ...(spec.outputSchema ? { outputSchema: neutral ? neutralShape(forSurface(spec.outputSchema)) : forSurface(spec.outputSchema) } : {}),
         annotations,
         ...(securitySchemes ? { _meta: { securitySchemes } } : {}),
       },

@@ -468,8 +468,15 @@ describe("neutral tool copy (WA_TOOL_COPY=neutral)", () => {
     const full = await wireTools({});
     await neutral.client.close();
     await full.client.close();
+    // The one structural difference, on purpose: the directory surfaces publish `next_step` without its trial
+    // date (nextStepDirectoryField; tests/mcp/nextStepSchema.test.ts), so it is set aside on the full side.
+    const withoutTrialDate = (o: unknown): unknown => {
+      if (Array.isArray(o)) return o.map(withoutTrialDate);
+      if (!o || typeof o !== "object") return o;
+      return Object.fromEntries(Object.entries(o).filter(([k]) => k !== "trial_ends").map(([k, v]) => [k, withoutTrialDate(v)]));
+    };
     const shapes = (tools: typeof full.tools) =>
-      tools.map((t) => ({ name: t.name, in: stripDescriptions(t.inputSchema), out: stripDescriptions(t.outputSchema) }));
+      tools.map((t) => ({ name: t.name, in: stripDescriptions(t.inputSchema), out: withoutTrialDate(stripDescriptions(t.outputSchema)) }));
     expect(shapes(neutral.tools)).toEqual(shapes(full.tools));
     // And the words did change somewhere, or this proves nothing.
     expect(JSON.stringify(neutral.tools)).not.toEqual(JSON.stringify(full.tools));

@@ -17,6 +17,7 @@ import { freeNextSteps, nextStepsSentence, uncheckedEnginesNote } from "./nextSt
 import { normalizeDomain } from "../api/domain.js";
 import { WaApiError } from "../api/errors.js";
 import { startWeeklyChanges, invalidateWeeklyChanges, NO_WEEKLY, type PendingWeekly } from "./weeklyChanges.js";
+import { nextStepField } from "./nextStep.js";
 import { dashboardLink, dashboardField, withDashboardNote } from "./dashboardLink.js";
 import { gateAuditTool, fromApiError, ok, err, type ToolDeps, type ToolResult } from "./context.js";
 
@@ -128,6 +129,8 @@ async function getAiVisibilityChecked(
     return ok({ ...free_result, summary: `${result.summary} ${nextStepsSentence(next_steps)}`, next_steps });
   }
   await attachTrend(result, args.domain, response.runId, deps);
-  const [link, weekly] = await Promise.all([dashboardLink(deps, "get_ai_visibility", args.domain), weeklyRead.result()]);
-  return ok({ ...result, summary: withDashboardNote(result.summary, link), ...dashboardField(link), ...weekly });
+  const [link, weekly, next] = await Promise.all([
+    dashboardLink(deps, "get_ai_visibility", args.domain), weeklyRead.result(), nextStepField(deps, { tool: "get_ai_visibility", domain: args.domain }),
+  ]);
+  return ok({ ...result, summary: withDashboardNote(result.summary, link), ...dashboardField(link), ...weekly, ...next });
 }
