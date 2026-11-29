@@ -300,6 +300,34 @@ const weeklyChangesField = z.object({
   })).describe("At most three tracked sites."),
 }).optional().describe("Present on some accounts: how the tracked sites' scores moved, each since a date.");
 
+// ─── the track-a-competitor offer (trial accounts) ─────────────────────────
+
+/**
+ * The fields of `next_step` every surface carries. Descriptions are plain facts: they are
+ * published in tools/list beside each tool, and the directory portals read them.
+ */
+const nextStepFacts = {
+  kind: z.literal("track_competitor").describe("What the step is: tracking the site against a competitor."),
+  site: z.string().describe("The site the reply is about, which would be tracked."),
+  competitor: z.string().nullable().describe("A business the member's own audit found recommended instead; null when none was named."),
+  first_change_date: z.string().nullable().describe("When the first weekly update would come back (YYYY-MM-DD); null when unknown."),
+  summary: z.string().describe("What tracking the site would do, in one or two sentences."),
+};
+
+const nextStepNote = "Present on some accounts: one thing that could be asked for next about this site.";
+
+/** `next_step`, on four tools' success replies (tools/nextStep.ts), as a surface that may state the offer publishes it. */
+const nextStepReplyField = z.object({
+  ...nextStepFacts,
+  trial_ends: z.string().optional().describe("The date the member's trial ends (YYYY-MM-DD)."),
+}).optional().describe(nextStepNote);
+
+/**
+ * The same field as the directory surfaces (the ChatGPT app, the Claude connector) publish it: the offer's facts,
+ * with no trial date, because those surfaces state no trial and the reply never carries one (isDirectoryChannel).
+ */
+export const nextStepDirectoryField = z.object(nextStepFacts).optional().describe(nextStepNote);
+
 // ─── per-tool output schemas ───────────────────────────────────────────────
 
 const nextStepsField = z.array(z.object({
@@ -310,6 +338,7 @@ const nextStepsField = z.array(z.object({
 
 export const getAiVisibilityOutput: ZodRawShape = {
   weekly_changes: weeklyChangesField,
+  next_step: nextStepReplyField,
   next_steps: nextStepsField,
   dashboard: dashboardLinkField,
   score: z.number().describe("Overall AI-visibility score, 0–100."),
@@ -361,6 +390,7 @@ export const getAiVisibilityOutput: ZodRawShape = {
 
 export const runAuditOutput: ZodRawShape = {
   weekly_changes: weeklyChangesField,
+  next_step: nextStepReplyField,
   summary: z.string().optional().describe("Free audits only: next_steps in one sentence."),
   next_steps: nextStepsField,
   dashboard: dashboardLinkField,
@@ -522,6 +552,7 @@ export const getBenchmarkOutput: ZodRawShape = {
 
 export const getRecommendationsOutput: ZodRawShape = {
   weekly_changes: weeklyChangesField,
+  next_step: nextStepReplyField,
   dashboard: dashboardLinkField,
   run_id: z.string().nullable().optional().describe("The audit the steps come from."),
   tier: z.enum(["free", "pro"]).optional().describe(
@@ -558,6 +589,7 @@ export const generateSchemaOutput: ZodRawShape = {
 
 export const getReportOutput: ZodRawShape = {
   weekly_changes: weeklyChangesField,
+  next_step: nextStepReplyField,
   report_url: z.string(),
   badge_html: z.string(),
 };

@@ -273,6 +273,23 @@ export function buildInstructions(
       "When it says no site is tracked, mention that once, as a fact. Do not repeat it on every reply " +
       "in the same conversation unless it changed.";
 
+  // `next_step` (tools/nextStep.ts): one offer, about the site the reply is about,
+  // for a trialing member who has not tracked a site. No money, plan or trial
+  // word in either variant (both directories reject promotion; the field never
+  // states them on those surfaces). Directed where the surface allows it, and
+  // described on the Claude connector, whose review rejects instructions to call
+  // a tool: there the tools are named only as running when the user asks.
+  // Pinned by tests/mcp/nextStepInstructions.test.ts.
+  const nextStepGuidance = neutral
+    ? "NEXT STEP. A reply can carry `next_step`: one thing the member could ask for next about the site " +
+      "they just asked about, tracking it against a competitor, with a one sentence `summary`. It follows the " +
+      "answer to their question, and track_site and compare_competitors run only when the user asks for them."
+    : "NEXT STEP. A reply can carry `next_step`: one thing the member could ask for next about the site " +
+      "they just asked about, tracking it against a competitor, with a one sentence `summary`. When it is " +
+      "present, answer the user's question first, then offer it in one sentence, in your own words. Call " +
+      "track_site and compare_competitors only if the user says yes. If they decline, or carry on with " +
+      "something else, drop it.";
+
   return [
     "Website Auditor — check whether AI assistants actually recommend a business. " +
       "It puts the questions a real customer would ask to " +
@@ -291,6 +308,8 @@ export function buildInstructions(
       "evidence — never that nothing cites the business.",
 
     weeklyGuidance,
+
+    nextStepGuidance,
 
     planGuidance,
 

@@ -9,6 +9,7 @@
  */
 import type { ReportLinks } from "../api/types.js";
 import { startWeeklyChanges } from "./weeklyChanges.js";
+import { nextStepField } from "./nextStep.js";
 import { gateAuditTool, fromApiError, isNoAuditOnRecord, noAuditYet, ok, type ToolDeps, type ToolResult } from "./context.js";
 
 export interface GetReportArgs {
@@ -26,7 +27,8 @@ export async function getReport(args: GetReportArgs, deps: ToolDeps): Promise<To
   const weekly = startWeeklyChanges(deps);
   try {
     const report = await deps.client.getReport({ domain: args.domain });
-    return ok({ ...report, ...(await weekly.result()) });
+    const [weeklyField, next] = await Promise.all([weekly.result(), nextStepField(deps, { tool: "get_report", domain: args.domain })]);
+    return ok({ ...report, ...weeklyField, ...next });
   } catch (e) {
     // The API's 404 "No audit on record": nothing to report yet, not a failure.
     if (isNoAuditOnRecord(e)) return noAuditYet(deps, args.domain);

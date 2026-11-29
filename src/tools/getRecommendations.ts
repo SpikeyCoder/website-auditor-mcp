@@ -16,6 +16,7 @@
  */
 import type { Recommendations } from "../api/types.js";
 import { startWeeklyChanges } from "./weeklyChanges.js";
+import { nextStepField } from "./nextStep.js";
 import { dashboardLink, dashboardField } from "./dashboardLink.js";
 import { gateKeyedTool, fromApiError, isNoAuditOnRecord, noAuditYet, ok, type ToolDeps, type ToolResult } from "./context.js";
 
@@ -39,11 +40,12 @@ export async function getRecommendations(
     // that caller gets no link. `dashboardLink` checks the tier itself. The
     // reply has no `summary`, so the note stays in `dashboard.note`.
     const free = recommendations.tier === "free";
-    const [link, weekly] = await Promise.all([
+    const [link, weekly, next] = await Promise.all([
       free ? null : dashboardLink(deps, "get_recommendations", args.domain),
       free ? {} : weeklyRead.result(),
+      free ? {} : nextStepField(deps, { tool: "get_recommendations", domain: args.domain }),
     ]);
-    return ok({ ...recommendations, ...dashboardField(link), ...weekly });
+    return ok({ ...recommendations, ...dashboardField(link), ...weekly, ...next });
   } catch (e) {
     // The API's 404 "No audit on record": nothing to report yet, not a failure.
     if (isNoAuditOnRecord(e)) return noAuditYet(deps, args.domain);

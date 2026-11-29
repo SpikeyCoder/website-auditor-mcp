@@ -329,6 +329,40 @@ export interface WeeklyChanges {
   sites: WeeklySite[];
 }
 
+/**
+ * What website-auditor-api's POST /api/mcp/next-step answers when this member should
+ * be offered the track-a-competitor step: facts, which tools/nextStep.ts words for
+ * the surface. `trial_ends` and `first_change_before_trial_end` are the API's; the
+ * directory surfaces never repeat the first.
+ */
+export interface NextStepFacts {
+  kind: "track_competitor";
+  site: string;
+  competitor: string | null;
+  trial_ends: string | null;
+  first_change_date: string | null;
+  first_change_before_trial_end: boolean;
+}
+
+/**
+ * `next_step`, on the success replies of run_audit, get_ai_visibility,
+ * get_recommendations and get_report for a trialing member who has not tracked a
+ * site (tools/nextStep.ts): one offer, about the site the reply is about.
+ */
+export interface NextStep {
+  kind: "track_competitor";
+  /** The site the reply is about, which the offer would track. */
+  site: string;
+  /** A business the member's own audit found recommended instead, or null (the member names one). */
+  competitor: string | null;
+  /** When the first update would come back (a date, YYYY-MM-DD); null when unknown. */
+  first_change_date: string | null;
+  /** When the trial ends (a date, YYYY-MM-DD). Absent on the directory surfaces, which state no trial. */
+  trial_ends?: string;
+  /** The sentence to say: the offer, in words for this surface. */
+  summary: string;
+}
+
 export interface WeeklySite {
   domain: string;
   latest_score: number | null;
