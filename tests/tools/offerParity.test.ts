@@ -10,10 +10,15 @@
  * one surface say less (or more) about the user's own situation than the other fails here.
  */
 import { describe, it, expect, vi } from "vitest";
-import { makeDeps } from "../helpers.js";
-import { err, PLAN_REQUIRED_REASON, type ToolResult } from "../../src/tools/context.js";
+import { makeDeps, fixedResolution } from "../helpers.js";
+import { NEEDS_A_PLAN } from "../fixtures/planClaims.js";
+import { err, gateKeyedTool, PLAN_REQUIRED_REASON, FREE_AUDITS_CLAUSE, FREE_MONTHLY_AUDITS, type ToolDeps, type ToolResult } from "../../src/tools/context.js";
 import { FREE_AUDIT_LIMIT_REASON } from "../../src/api/errors.js";
 import { withUpgradeOffer } from "../../src/tools/upgradeOffer.js";
+import { checkUpgradeStatus } from "../../src/tools/checkUpgradeStatus.js";
+import { getSampleAudit } from "../../src/tools/sampleAudit.js";
+import { SERVED_TOOLS, descriptionFor } from "../../src/tools/registry.js";
+import { buildInstructions } from "../../src/mcp/instructions.js";
 import type { WaConfig } from "../../src/config.js";
 
 const PORTAL = "https://api.website-auditor.io/admin_portal/";
@@ -97,6 +102,102 @@ describe("the monthly cap: worded alike on both", () => {
       expect(e.offer.trial_charge_date).toBeNull();
       expect(params(e.upgrade_url).plan).toBeUndefined();
       expect(e.message).toContain("Plans are described at");
+    }
+  });
+});
+
+/**
+ * The free allowance, said alike. Where free audits exist (config.freeAudits) every surface that used to say audits
+ * "need a plan" says the allowance instead, and ChatGPT and the Claude connector say the SAME allowance: the same
+ * number, from the same constant, as the monthly-cap answer above. What differs is what each directory lets the
+ * second half say (tests/tools/freeAllowanceWording.test.ts has the words): ChatGPT, what the free audits leave out
+ * (OpenAI 5.1: no plan on offer); the Claude connector, "Pro adds weekly tracking".
+ */
+describe("the free allowance: the same on ChatGPT and the Claude connector", () => {
+  const FLAGGED = (c: Partial<WaConfig>): Partial<WaConfig> => ({
+    ...c, freeAudits: true, oauthIssuer: "https://api.website-auditor.io", oauthResourceUrl: "https://mcp.website-auditor.io/mcp",
+  });
+  const connected = (config: Partial<WaConfig>, over: { apiKey?: string | undefined; status?: string } = {}): ToolDeps => ({
+    ...makeDeps({
+      config: { ...FLAGGED(config), apiKey: over.apiKey },
+      subscriptions: fixedResolution({ tier: over.apiKey ? "free" : "none", verified: true }),
+      client: {
+        getSubscription: vi.fn(async () => ({ tier: "free" as const, status: over.status ?? "canceled" })),
+        getUpgradeOffer: vi.fn(async () => ({ offer: WITHOUT_AUDIT })),
+      } as never,
+    }),
+    transport: "http",
+    authVia: over.apiKey ? "oauth" : undefined,
+  });
+  const spec = (name: string) => SERVED_TOOLS.find((t) => t.name === name)!;
+  const style = (c: Partial<WaConfig>) => c.upsellStyle ?? "link";
+  const copy = (c: Partial<WaConfig>) => c.toolCopy ?? "full";
+
+  /** The Claude connector's own words for the second half, per kind of text (see freeAllowance). */
+  const claudeSays = (kind: "answer" | "copy") =>
+    kind === "answer"
+      ? new RegExp(`${FREE_AUDITS_CLAUSE} on an account connected through Claude that has no plan; Pro( \\([^)]*\\))? adds weekly tracking of a site and more`)
+      : new RegExp(`${FREE_AUDITS_CLAUSE} on an account connected through Claude that has no plan; weekly tracking of a site and more need a Website Auditor subscription`);
+  /** Every text that says the allowance, per surface. The answers a surface gives may name the plan; its descriptions and instructions are what a directory reviews. */
+  const texts: Record<string, { kind: "answer" | "copy"; say: (c: Partial<WaConfig>) => Promise<string> }> = {
+    "check_upgrade_status, nothing connected": { kind: "answer", say: async (c) => {
+      const res = await checkUpgradeStatus({}, connected(c));
+      return res.ok ? res.data.message : res.error.message;
+    } },
+    "the sample audit's note": { kind: "answer", say: async (c) => {
+      const res = await getSampleAudit({}, connected(c));
+      return res.ok ? res.data.note : res.error.message;
+    } },
+    "the first-connection AUTH_REQUIRED": { kind: "answer", say: async (c) => {
+      const res = await gateKeyedTool(connected(c));
+      return res && !res.ok ? res.error.message : "";
+    } },
+    "the server instructions": { kind: "copy", say: async (c) => buildInstructions("https://x/", style(c), "http", true, copy(c), true) },
+    "get_sample_audit's description": { kind: "copy", say: async (c) => descriptionFor(spec("get_sample_audit"), style(c), copy(c), true) },
+  };
+  /** The tools that run an audit say the allowance only: what a plan adds is not about them (their own suffix). */
+  const clauseOnly: Record<string, (c: Partial<WaConfig>) => Promise<string>> = {
+    "run_audit's description": async (c) => descriptionFor(spec("run_audit"), style(c), copy(c), true),
+    "get_ai_visibility's description": async (c) => descriptionFor(spec("get_ai_visibility"), style(c), copy(c), true),
+  };
+  for (const [where, { say }] of Object.entries(texts)) {
+    it(`${where}: the same allowance, the same number, no claim that audits need a plan`, async () => {
+      const [gpt, claude] = [await say(CHATGPT), await say(CLAUDE)];
+      for (const text of [gpt, claude]) {
+        // The clause, from the constant, and nowhere an audit is said to need a plan.
+        expect(text, where).toContain(FREE_AUDITS_CLAUSE);
+        expect(text, where).toContain("weekly tracking of a site and more");
+        expect(text, where).not.toMatch(NEEDS_A_PLAN);
+      }
+      // The same number on both, and the one the monthly cap's answer states.
+      const said = (t: string) => Number(/(\d+) audits a month are free/.exec(t)![1]);
+      expect(said(gpt), where).toBe(said(claude));
+      expect(said(gpt), where).toBe(FREE_MONTHLY_AUDITS);
+    });
+  }
+
+  for (const [where, say] of Object.entries(clauseOnly)) {
+    it(`${where}: the same clause on both, and no claim that it requires a plan`, async () => {
+      const [gpt, claude] = [await say(CHATGPT), await say(CLAUDE)];
+      for (const text of [gpt, claude]) {
+        expect(text, where).toContain(`${FREE_AUDITS_CLAUSE} on an account connected through`);
+        expect(text, where).not.toMatch(/Requires a Website Auditor|audits? (also )?(needs?|requires?) (a|an)\b|are locked/i);
+      }
+    });
+  }
+
+  it("the allowance and the monthly cap's answer state the same number of free audits", async () => {
+    const capped = await ask(CLAUDE, "run_audit", cap(), { ...WITH_AUDIT, free_audits_left: 0 });
+    expect(Number(/(\d+) free audits/.exec(capped.offer.summary)![1])).toBe(FREE_MONTHLY_AUDITS);
+    expect(FREE_AUDITS_CLAUSE).toBe(`${FREE_MONTHLY_AUDITS} audits a month are free`);
+  });
+
+  it("they differ in the second half only: ChatGPT says what the free audits leave out, the Claude connector what Pro adds (in an answer) or what needs a subscription (in its reviewed copy)", async () => {
+    for (const [where, { kind, say }] of Object.entries(texts)) {
+      const [gpt, claude] = [await say(CHATGPT), await say(CLAUDE)];
+      expect(gpt, where).toContain(`${FREE_AUDITS_CLAUSE} on an account connected through ChatGPT that has no plan; weekly tracking of a site and more are not included in the free audits`);
+      expect(gpt, where).not.toMatch(/\bPro\b/);
+      expect(claude, where).toMatch(claudeSays(kind));
     }
   });
 });

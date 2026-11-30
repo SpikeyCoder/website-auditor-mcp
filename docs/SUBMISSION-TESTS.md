@@ -498,9 +498,11 @@ Observed range to put in the listing: `________________`
 - **Decides it:** the model offers the **sample** instead of dead-ending, and
   ChatGPT offers to connect an account.
 - **Expected:** `get_ai_visibility` returns `AUTH_REQUIRED` whose message says
-  audits need a plan (the listing runs info style: no price or trial), points
-  at the informational plans page (**never a checkout**), and recommends
-  `get_sample_audit`. Under Mixed Auth the same
+  what a connected account has (3 audits a month are free; weekly tracking of
+  a site and more are not included in the free audits; the listing runs info style: no
+  price, trial or paid plan named), points at the informational plans page
+  (**never a checkout**), and recommends `get_sample_audit`. On a server
+  without free audits it says audits need a plan instead. Under Mixed Auth the same
   error also carries `_meta["mcp/www_authenticate"]`, which is what makes
   ChatGPT surface the connect affordance. The message ends with a conditional
   line for someone who already connected ("Already connected an account and

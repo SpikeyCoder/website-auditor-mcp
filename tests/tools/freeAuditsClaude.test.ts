@@ -6,6 +6,7 @@
  * offer it, in words Anthropic's directory review accepts.
  */
 import { describe, it, expect, vi } from "vitest";
+import { FREE_AUDITS_CLAUSE } from "../../src/tools/context.js";
 import { runAudit } from "../../src/tools/runAudit.js";
 import { getAiVisibility } from "../../src/tools/getAiVisibility.js";
 import { getReport } from "../../src/tools/getReport.js";
@@ -129,15 +130,27 @@ describe("the Claude service's instructions on the monthly cap", () => {
 });
 
 describe("what the Claude service publishes with the flag on", () => {
-  it("changes no tool description: the reviewed neutral copy stands", () => {
-    for (const s of SERVED_TOOLS) expect(descriptionFor(s, "link", "neutral", true)).toBe(descriptionFor(s, "link", "neutral"));
+  // Deliberately changed: the reviewed neutral descriptions used to stand untouched with the flag on ("the server
+  // instructions describe it instead"), so run_audit and get_ai_visibility said "Requires a Website Auditor
+  // subscription" on a service that gives a free account FREE_MONTHLY_AUDITS audits a month, and get_sample_audit said a
+  // real audit "needs a subscription". They now say the allowance, in the same words as ChatGPT's
+  // (freeAllowanceWording.test.ts); every other description stands byte for byte, and the new words carry no price,
+  // no trial and no instruction.
+  it("changes exactly the three free-audit tools' descriptions and get_sample_audit's; the rest of the reviewed neutral copy stands", () => {
+    const changed = SERVED_TOOLS.filter((s) => descriptionFor(s, "link", "neutral", true) !== descriptionFor(s, "link", "neutral"));
+    expect(changed.map((s) => s.name).sort()).toEqual(["get_ai_visibility", "get_report", "get_sample_audit", "run_audit"]);
+    for (const s of changed) expect(descriptionFor(s, "link", "neutral", true)).not.toMatch(/\$\s?\d|trial|upgrade|payment|\bbuy|\bprice/i);
   });
   it("adds one descriptive paragraph to the instructions: no money words, no telling Claude to call a tool", () => {
     const args = ["https://x/", "link", "http", true, "neutral"] as const;
-    const off = buildInstructions(...args);
-    const on = buildInstructions(...args, true);
-    expect(on.startsWith(off)).toBe(true);
-    const added = on.slice(off.length);
+    const [offP, onP] = [buildInstructions(...args), buildInstructions(...args, true)].map((t) => t.split("\n\n"));
+    // The paragraph is appended; two others (billing, and the error guidance's first-connection clause) now say the
+    // allowance where they said audits need a subscription, as on ChatGPT.
+    expect(onP.length).toBe(offP!.length + 1);
+    expect(offP!.filter((p, i) => p !== onP[i])).toHaveLength(2);
+    expect(onP.some((p, i) => p !== offP![i] && p.startsWith(FREE_AUDITS_CLAUSE))).toBe(true);
+    expect(onP.some((p, i) => p !== offP![i] && p.includes('details.connection "not_connected"'))).toBe(true);
+    const added = onP[onP.length - 1]!;
     expect(added).toContain("FREE AUDITS.");
     expect(added).toContain("free_audit_limit, whatever its details.limit, is this account's own limit");
     expect(added).toContain("the plan terms above do not apply to it");
