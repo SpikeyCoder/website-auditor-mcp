@@ -69,7 +69,11 @@ describe("check_upgrade_status [Free]", () => {
     if (!res.ok) return;
     expect(res.data.tier).toBe("free");
     expect(res.data.status).toBe("none");
-    expect(res.data.message).toContain("no free API tier");
+    // There is a free allowance on a ChatGPT or Claude connection, so "no free tier" was false there; the
+    // message says what is locked, and the allowance and the trial from the account's own facts
+    // (tests/tools/checkUpgradeStatusOffer.test.ts).
+    expect(res.data.message).not.toContain("no free API tier");
+    expect(res.data.message).toContain("No active subscription");
     expect(res.data.message).toContain("get_recommendations");
     expect(res.data.message).not.toMatch(/all Website Auditor tools are locked/);
     // The trial returned 2026-08-04. Disclosure rule: the offer never travels

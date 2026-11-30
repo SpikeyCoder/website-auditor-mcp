@@ -101,8 +101,8 @@ export async function refreshPriceIfStale(
  * price and no trial under info style: the need for a plan, and where plans
  * are described.
  */
-export function plansAreDescribedAt(config: WaConfig, site?: string): string {
-  return `Plans are described at ${upgradeLink(config, site)}`;
+export function plansAreDescribedAt(config: WaConfig, site?: string, link?: string): string {
+  return `Plans are described at ${link ?? upgradeLink(config, site)}`;
 }
 
 /**
@@ -154,6 +154,49 @@ export function tagSource(rawUrl: string): string {
   } catch {
     return rawUrl;
   }
+}
+
+/**
+ * What caused a click on an upgrade link: the source it carries, so a signup can be traced to its cause.
+ * `mcp-nudge` is reserved for the in-assistant trial nudge: that field carries no link today, so nothing builds one.
+ */
+export type LinkCause = "mcp-limit" | "mcp-status" | "mcp-nudge";
+
+/**
+ * The upgrade link for one cause: `?source=<cause>&tool=<tool>&site=<host>&plan=pro`.
+ *
+ *   source  mcp-limit (a tool refused for the plan or the free allowance), mcp-status
+ *           (check_upgrade_status) or mcp-nudge (the in-assistant trial nudge). website-auditor-api
+ *           counts all three as `mcp` when a key is minted (services/acquisition.js), so none of
+ *           this costs the signup its attribution. A link whose configured URL already carries a
+ *           `source` (an operator's, or an arrival the portal words a page for) keeps it, as tagSource
+ *           never overrides one, and the cause rides beside it as `from=`.
+ *   tool    the tool that was blocked.
+ *   site    the hostname of the site asked about, on our own portal only (tagSite).
+ *   plan    `pro`, when the caller asks for it (the reply makes an offer); never under `info` style, which
+ *           links an informational page and not the Pro paywall.
+ *
+ * Built on the style-aware link (the informational page under `info` style), so every surface that
+ * links toward the plan still goes through the one switch. An unparseable configured link is
+ * returned as it was.
+ */
+export function tracedLink(
+  config: WaConfig,
+  { cause, tool, site, plan = true }: { cause: LinkCause; tool: string; site?: string; plan?: boolean },
+): string {
+  const base = config.upsellStyle === "info" ? config.upsellInfoUrl : config.upgradeUrl;
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return base;
+  }
+  url.searchParams.set(url.searchParams.has("source") ? "from" : "source", cause);
+  url.searchParams.set("tool", tool);
+  const sited = new URL(tagSite(url.toString(), site, config));
+  // Never under "info" style, whatever the caller asks: that surface links an informational page, not the Pro paywall.
+  if (plan && config.upsellStyle !== "info" && !sited.searchParams.has("plan")) sited.searchParams.set("plan", "pro");
+  return sited.toString();
 }
 
 /** `co` in co.uk, `com` in com.au: see the `www.` rule in siteHostname. */

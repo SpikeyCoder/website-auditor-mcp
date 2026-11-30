@@ -178,6 +178,28 @@ export function buildInstructions(
       : "When a tool returns AUTH_REQUIRED or PRO_REQUIRED, give the user the price, the trial and its " +
         "prerequisites, and that link — never just the error code.";
 
+  // A PRO_REQUIRED reply carries `offer` (tools/upgradeOffer.ts): what the blocked tool needs, worded for the
+  // tool, with the member's own facts and a link that says where the click came from. The order is the user's
+  // question first, then the offer in a sentence or two, the link kept as a link (a paraphrase loses it, and a
+  // click that cannot be traced is the failure this exists to end). What each surface may say follows its
+  // directory: ChatGPT's explains the plan and links where plans are described (OpenAI's guidelines 5.1:
+  // no price, no trial, no urging); a link-style server gives the offer; the Claude connector's is described,
+  // not directed, as Anthropic's review rejects instructions that tell Claude to promote a product.
+  const offerGuidance = info
+    ? "PRO_REQUIRED OFFER. A PRO_REQUIRED reply may carry `offer`: what the user's current plan does not include, for " +
+      "the tool they asked for. Answer what you can without that tool, then say what `offer.summary` says in one or two " +
+      "sentences, with `offer.upgrade_url` as the link where plans are described. It is an explanation of the plan, " +
+      "not a pitch: it states no price, no trial, and you add none, and do not urge the user. If the user says their " +
+      "plan now includes it, call the blocked tool again."
+    : neutral
+      ? "PRO_REQUIRED OFFER. A PRO_REQUIRED reply may carry `offer`: what the blocked tool needs, in `offer.summary`, and " +
+        "the link for it in `offer.upgrade_url`. Answer what the user asked as far as the other tools allow; the summary " +
+        "then follows in a sentence or two, with the link kept as a link and not paraphrased away. When the user says they " +
+        "have subscribed, the blocked tool can be called again."
+      : "PRO_REQUIRED OFFER. When a PRO_REQUIRED reply carries `offer`, answer what you can without the blocked tool, then " +
+        "give `offer.summary` in one or two sentences with `offer.upgrade_url` as a link — do not paraphrase the link " +
+        "away. If the user says they have subscribed, call the blocked tool again.";
+
   // "neutral" (the Claude connector): the same ground, described rather than
   // prescribed. Anthropic's review rejects copy that tells Claude to promote a
   // product or to call tools the user didn't ask for, and three blocks below do
@@ -318,6 +340,8 @@ export function buildInstructions(
     billing,
 
     errorGuidance,
+
+    offerGuidance,
 
     // Under neutral copy (the Claude connector) the same facts (FREE_AUDITS_LEAD), described: Anthropic's directory
     // review rejects instructions that tell Claude to call a tool.

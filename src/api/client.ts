@@ -142,6 +142,8 @@ export interface WaApiClientLike {
    * deadline of the caller's own: the reply it rides on never waits long for it.
    */
   getNextStep(params: { tool: string; site: string; surface?: string; timeoutMs?: number }): Promise<unknown>;
+  /** The facts a PRO_REQUIRED reply is worded from (POST /api/mcp/upgrade-offer): `{ offer }`, unread here. */
+  getUpgradeOffer(params: { tool: string; timeoutMs?: number }): Promise<unknown>;
   /**
    * Raw AI-visibility snapshot series for a domain (Pro endpoint), oldest
    * first. Unlike getChanges this does NOT collapse to a single delta or throw
@@ -501,6 +503,11 @@ export class WaApiClient implements WaApiClientLike {
     return this.requestJson("POST", url, { tool: params.tool, site: params.site, ...(params.surface ? { surface: params.surface } : {}) }, {
       timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined,
     });
+  }
+
+  async getUpgradeOffer(params: { tool: string; timeoutMs?: number }): Promise<unknown> {
+    const url = new URL(`${this.cfg.apiBaseUrl}/api/mcp/upgrade-offer`);
+    return this.requestJson("POST", url, { tool: params.tool }, { timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined });
   }
 
   async getMonitoringStatus(opts: MonitoringReadOptions = {}): Promise<MonitoringStatus> {

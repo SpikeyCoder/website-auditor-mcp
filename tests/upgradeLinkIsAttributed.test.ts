@@ -31,7 +31,9 @@ const PORTAL = "https://api.website-auditor.io/admin_portal/";
 /** The one thing every link must be able to say about itself. */
 function isAttributed(url: string | undefined): boolean {
   if (!url) return false;
-  return new URL(url).searchParams.get("source") === "mcp";
+  // The MCP's plain link, or one that says what caused the click (tracedLink): website-auditor-api counts
+  // all four as the `mcp` acquisition channel (services/acquisition.js).
+  return /^mcp(-limit|-status|-nudge)?$/.test(new URL(url).searchParams.get("source") ?? "");
 }
 
 describe("check_upgrade_status attributes its link", () => {
@@ -58,6 +60,11 @@ describe("check_upgrade_status attributes its link", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.data.message).toContain("source=mcp");
+  });
+
+  it("says it came from check_upgrade_status", async () => {
+    const res = await checkUpgradeStatus({}, makeDeps({}));
+    expect(res.ok && new URL(res.data.upgrade_url).searchParams.get("source")).toBe("mcp-status");
   });
 });
 

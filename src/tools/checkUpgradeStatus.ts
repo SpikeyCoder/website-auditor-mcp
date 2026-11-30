@@ -21,7 +21,9 @@ import { WaApiError } from "../api/errors.js";
 import { ALREADY_CONNECTED_NOTE, fromApiError, isFreeAuditCaller, keySetupNote, ok, UNVERIFIED_MESSAGE, type ToolDeps, type ToolResult } from "./context.js";
 import { oauthEnabled } from "../auth/oauth.js";
 import { startWeeklyChanges, NO_WEEKLY } from "./weeklyChanges.js";
-import { PRICE, upgradeLink, plansAreDescribedAt } from "./upgrade.js";
+import { PRICE, tracedLink, plansAreDescribedAt } from "./upgrade.js";
+import { fetchOfferFacts, sayDate, type OfferFacts } from "./upgradeOffer.js";
+import { FREE_MONTHLY_AUDITS } from "./context.js";
 
 /** How a paid plan reads in a sentence. */
 const PLAN_LABEL: Record<PaidPlan, string> = { pro: "Pro", agency: "Agency", enterprise: "Enterprise" };
@@ -46,11 +48,34 @@ export interface UpgradeStatus {
   weekly_changes?: WeeklyChanges;
 }
 
+/** The free allowance as a fact: how much of this UTC month's is left and when it comes back; "" when the API did not say. */
+function allowanceSentence(facts: OfferFacts): string {
+  if (facts.free_audits_left === null) return "";
+  const reset = facts.free_audits_reset ? sayDate(facts.free_audits_reset) : null;
+  const when = reset ? `on ${reset} (UTC)` : "at the start of next month (UTC)";
+  return facts.free_audits_left > 0
+    ? `You have ${facts.free_audits_left} of ${FREE_MONTHLY_AUDITS} free audits left this month; they reset ${when}.`
+    : `The ${FREE_MONTHLY_AUDITS} free audits included this month are used; they reset ${when}.`;
+}
+
+/** The API said this account may start a trial, and the day the first charge would be. */
+function trialKnown(facts: OfferFacts): boolean {
+  return facts.trial_eligible === true && sayDate(facts.trial_charge_date) !== null;
+}
+
+function startTrial(facts: OfferFacts, link: string): string {
+  return `Start a 7-day free trial at ${link} (no charge until ${sayDate(facts.trial_charge_date)}, then ${PRICE}; ` +
+    `starting requires adding a payment method and accepting the Terms).`;
+}
+
 export async function checkUpgradeStatus(_args: Record<string, never>, deps: ToolDeps): Promise<ToolResult<UpgradeStatus>> {
-  // upgradeLink, not the raw config value: this is the tool people run BECAUSE
+  // A traced link, not the raw config value: this is the tool people run BECAUSE
   // they have no working key, so its link is among the likeliest to be followed
-  // — and was the one guaranteed not to attribute the signup it produced.
-  const upgradeUrl = upgradeLink(deps.config);
+  // — and was the one guaranteed not to attribute the signup it produced. It says it came from
+  // here (?source=mcp-status), so a click is told from one a tool's limit caused. The reply
+  // that makes an offer asks for the Pro paywall (&plan=pro) as well: offerLink.
+  const link = (plan: boolean) => tracedLink(deps.config, { cause: "mcp-status", tool: "check_upgrade_status", plan });
+  const upgradeUrl = link(false);
 
   if (!deps.config.apiKey) {
     return ok({
@@ -87,12 +112,12 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
             `Connect a Website Auditor account in your app — there is no key to paste. Audits also need ` +
             (deps.config.upsellStyle === "info"
               // The space before each stop keeps the URL a token of its own.
-              ? `a Website Auditor plan on the connected account. ${plansAreDescribedAt(deps.config)} .`
+              ? `a Website Auditor plan on the connected account. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)} .`
               : `an active subscription on the connected account: ${upgradeUrl} .`) +
             ` ${ALREADY_CONNECTED_NOTE}`
           : deps.config.upsellStyle === "info"
           ? `No API key is configured. A key comes from a Website Auditor plan. ` +
-            `${plansAreDescribedAt(deps.config)}. ${keySetupNote(deps.transport)}`
+            `${plansAreDescribedAt(deps.config, undefined, upgradeUrl)}. ${keySetupNote(deps.transport)}`
           // No price in either: these readers include members who have not
           // set a key, who may be on an earlier price than a new signup pays.
           : `No API key is configured. Create one at ${upgradeUrl} — minting a key requires an ` +
@@ -153,9 +178,11 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
   // The plan's own name: an Agency member is not told they have Pro.
   const label = PLAN_LABEL[sub.plan ?? "pro"];
   const keepPlan = deps.config.upsellStyle === "info"
-    ? `${plansAreDescribedAt(deps.config)}.`
+    ? `${plansAreDescribedAt(deps.config, undefined, upgradeUrl)}.`
     : `Resubscribe at ${upgradeUrl} to keep ${label} tools.`;
 
+  // The link the reply carries: the plain status link, or the one that asks for the Pro paywall where it makes an offer.
+  let offerLink = upgradeUrl;
   let message: string;
   if (sub.tier === "pro" && sub.status === "trialing") {
     // A canceled-mid-trial subscription stays `trialing` with
@@ -177,14 +204,22 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
     // A free ChatGPT or Claude connector account (WA_FREE_AUDITS=chatgpt or
     // claude, and the API's free_audits): it CAN audit, so "audits are locked"
     // would be false, and a model that reads this before run_audit would not
-    // call it. Same rule as gateAuditTool. No price, trial or "subscribe" on
-    // either service: only where plans are described.
+    // call it. Same rule as gateAuditTool. It says what the allowance is and how much of it is
+    // left (the API's facts; the sentence is left out when they cannot be had). Where answers may
+    // make an offer (link style: the Claude connector) the trial follows; under info style (ChatGPT)
+    // only where plans are described: no price, trial or "subscribe at".
+    const facts = await fetchOfferFacts(deps, "check_upgrade_status");
+    const promote = deps.config.upsellStyle !== "info";
+    const allowance = allowanceSentence(facts);
+    if (promote) offerLink = link(true);
     message =
       `${sub.status === "none" ? "No active plan" : `Plan not active (status: ${sub.status})`}, but this account ` +
       `can run run_audit and get_ai_visibility on a site the user asks about, and get_report for an audit it ran; ` +
-      `those audits may check fewer AI engines than a full audit, and the result says which. get_recommendations ` +
+      `those audits may check fewer AI engines than a full audit, and the result says which. ` +
+      `${allowance ? `${allowance} ` : ""}get_recommendations ` +
       `lists the next steps from an audit on record. The other tools are not included in this account's current ` +
-      `plan. ${plansAreDescribedAt(deps.config)}.`;
+      `plan. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)}.` +
+      (promote && trialKnown(facts) ? ` ${startTrial(facts, offerLink)}` : "");
   } else if (deps.config.upsellStyle === "info") {
     // Never subscribed or lapsed, under info style: the account's own state
     // and where plans are described — no price, no trial, no "subscribe at"
@@ -192,19 +227,34 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
     message =
       `${sub.status === "none" ? "No active plan" : `Plan not active (status: ${sub.status})`} — audits and ` +
       `every other tool are locked, except get_recommendations, which still lists the next steps from an ` +
-      `audit already on record. ${plansAreDescribedAt(deps.config)}.`;
-  } else if (sub.status === "none") {
-    message =
-      `No active subscription — there is no free API tier, so audits and every other tool are locked, ` +
-      `except get_recommendations, which still lists the next steps from an audit already on record. ` +
-      `Subscribe at ${upgradeUrl} — eligible new customers get a 7-day free trial, then ${PRICE}; ` +
-      `starting requires adding a payment method and accepting the Terms, with no charge until the trial ends.`;
+      `audit already on record. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)}.`;
   } else {
-    message =
-      `Subscription lapsed (status: ${sub.status}) — audits and every other tool are locked (there is no free API tier), ` +
-      `except get_recommendations, which still lists the next steps from an audit already on record. ` +
-      `Resubscribe at ${upgradeUrl} (requires a payment method and accepting the Terms; ` +
-      `a free trial is only available if your last one began more than 12 months ago — otherwise billing starts immediately).`;
+    // Never subscribed, or lapsed: what the trial is depends on the account (the API's facts: a trial
+    // used in the last 12 months is not granted again), so it is said as the account's own, and as
+    // the plain terms where the facts cannot be had. There is no "free API tier" sentence: a free
+    // ChatGPT or Claude connection has an allowance, said above, and any other key has none.
+    const facts = await fetchOfferFacts(deps, "check_upgrade_status");
+    offerLink = link(true);
+    const never = sub.status === "none";
+    const locked = `audits and every other tool are locked, except get_recommendations, which still lists the next steps from an audit already on record.`;
+    if (never) {
+      message = `No active subscription — ${locked} ` + (
+        trialKnown(facts)
+          ? `${startTrial(facts, offerLink)}`
+          : facts.trial_eligible === false
+            ? `Subscribe at ${offerLink} — ${PRICE}, billed from today (a trial is only available if your last one began more than 12 months ago).`
+            : `Subscribe at ${offerLink} — eligible new customers get a 7-day free trial, then ${PRICE}; ` +
+              `starting requires adding a payment method and accepting the Terms, with no charge until the trial ends.`
+      );
+    } else {
+      const trial = trialKnown(facts)
+        ? `a 7-day free trial is available, with no charge until ${sayDate(facts.trial_charge_date)}`
+        : facts.trial_eligible === false
+          ? "a free trial is not available — your last one began within 12 months, so billing starts immediately"
+          : "a free trial is only available if your last one began more than 12 months ago — otherwise billing starts immediately";
+      message = `Subscription lapsed (status: ${sub.status}) — ${locked} ` +
+        `Resubscribe at ${offerLink} (requires a payment method and accepting the Terms; ${trial}).`;
+    }
   }
 
   const weekly = await weeklyRead.result();
@@ -214,7 +264,7 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
     status: sub.status,
     current_period_end: periodEnd,
     cancel_at_period_end: canceling,
-    upgrade_url: upgradeUrl,
+    upgrade_url: offerLink,
     message,
     ...weekly,
   });
