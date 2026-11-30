@@ -47,13 +47,16 @@ export const PROMPT_SPECS: PromptSpec[] = [
     name: "check_ai_visibility",
     title: "Check my AI visibility",
     description:
-      "See whether ChatGPT, Claude, Gemini, Perplexity, Microsoft Copilot and Google AI Overviews recommend your business — and who they name instead.",
+      "See which AI assistants recommend your business — and who they name instead.",
     argsSchema: { domain: arg("The website to check, e.g. example.com") },
     render: ({ domain }) =>
       `Check the AI visibility of ${domain} with Website Auditor.\n\n` +
       `Call get_ai_visibility for ${domain}. Then tell me in plain language: the overall score, ` +
-      `which of ChatGPT, Claude, Gemini, Perplexity, Microsoft Copilot and Google AI Overviews name the business and which do not, and ` +
-      `which competitor is being named in its place.\n\n${KEYLESS_FALLBACK}`,
+      `which of the AI engines this result checked name the business and which do not, and ` +
+      `which competitor is being named in its place. Name only the engines the result reports. An audit can ` +
+      `check ChatGPT, Claude, Gemini and Perplexity, and depending on the plan also Microsoft Copilot and ` +
+      `Google AI Overviews. If the result lists engines it did not check, name them and say this plan did ` +
+      `not check them.\n\n${KEYLESS_FALLBACK}`,
   },
   {
     name: "audit_my_site",

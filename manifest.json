@@ -158,11 +158,11 @@
   "prompts": [
     {
       "name": "check_ai_visibility",
-      "description": "See whether ChatGPT, Claude, Gemini, Perplexity, Microsoft Copilot and Google AI Overviews recommend your business — and who they name instead.",
+      "description": "See which AI assistants recommend your business — and who they name instead.",
       "arguments": [
         "domain"
       ],
-      "text": "Check the AI visibility of ${arguments.domain} with Website Auditor.\n\nCall get_ai_visibility for ${arguments.domain}. Then tell me in plain language: the overall score, which of ChatGPT, Claude, Gemini, Perplexity, Microsoft Copilot and Google AI Overviews name the business and which do not, and which competitor is being named in its place.\n\nIf no API key is configured, call get_sample_audit instead so I can see exactly what the real check returns, and tell me what it would take to run it for real."
+      "text": "Check the AI visibility of ${arguments.domain} with Website Auditor.\n\nCall get_ai_visibility for ${arguments.domain}. Then tell me in plain language: the overall score, which of the AI engines this result checked name the business and which do not, and which competitor is being named in its place. Name only the engines the result reports. An audit can check ChatGPT, Claude, Gemini and Perplexity, and depending on the plan also Microsoft Copilot and Google AI Overviews. If the result lists engines it did not check, name them and say this plan did not check them.\n\nIf no API key is configured, call get_sample_audit instead so I can see exactly what the real check returns, and tell me what it would take to run it for real."
     },
     {
       "name": "audit_my_site",

@@ -1,7 +1,7 @@
 {
   "name": "website-auditor",
   "description": "AI visibility + site audits: see if ChatGPT, Perplexity, Claude & Gemini recommend a website.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "Kevin Armstrong / SpikeyCoder"
   },
