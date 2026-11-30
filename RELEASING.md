@@ -318,6 +318,11 @@ priced or trialled) on this service too:
 - the instructions' billing paragraph, their not-connected clause and PRO_REQUIRED
   clause (which now says the tool is not in the plan, not that audits need one),
   and the sentence after the opening of the FREE AUDITS paragraph;
+- the end of the FREE AUDITS paragraph, which says that a free account's own limit
+  (`details.reason` `free_audit_limit`) is not a missing plan and when it clears,
+  in the same words as Claude's paragraph (one shared constant), replacing the
+  closing clause that said the answer above applies unchanged to every
+  PRO_REQUIRED;
 - the `AUTH_REQUIRED` and `check_upgrade_status` answers a visitor with no
   connection gets, and the sample audit's note, which any caller not on a pasted
   key reads, a connected member too (the tool looks up no tier).
