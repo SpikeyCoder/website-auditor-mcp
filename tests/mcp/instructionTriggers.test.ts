@@ -205,9 +205,8 @@ describe("instructions: the findings offer to become a plan", () => {
     // one build while every default-build assertion above stayed green. The
     // Mixed Auth case had no coverage at all.
     for (const build of [
-      ["info style", buildInstructions(SIGNUP, "info")],
       ["hosted", buildInstructions(SIGNUP, "link", "http")],
-      ["mixed auth", buildInstructions(SIGNUP, "info", "http", true)],
+      ["mixed auth link", buildInstructions(SIGNUP, "link", "http", true)],
     ] as const) {
       const [label, t] = build;
       const para = t.split("\n\n").find((p) => /get_gtm_plan/.test(p));
@@ -217,6 +216,19 @@ describe("instructions: the findings offer to become a plan", () => {
       expect(para, label).toMatch(/their own/i);
       expect(para, label).toMatch(/recommendation as a consumer/i);
       expect(para, label).toMatch(/declin/i);
+    }
+    // The ChatGPT app (info style) describes the tool instead of directing an
+    // offer (OpenAI 6.1, 3.3a): the paragraph is there, scoped to the user's
+    // own site, and tells the model to offer nothing.
+    for (const build of [
+      ["info style", buildInstructions(SIGNUP, "info")],
+      ["mixed auth info", buildInstructions(SIGNUP, "info", "http", true)],
+    ] as const) {
+      const [label, t] = build;
+      const para = t.split("\n\n").find((p) => /get_gtm_plan/.test(p));
+      expect(para, label).toBeDefined();
+      expect(para, label).toMatch(/the user's own/i);
+      expect(para, label).not.toMatch(/\b(offer it|raise it|drop it)\b/i);
     }
   });
 
@@ -371,12 +383,17 @@ describe("instructions: the dashboard link", () => {
     expect(para).not.toMatch(/once per conversation/);
   });
 
-  it("the full and info builds name when to share it: their tracked site, once", () => {
-    for (const t of [buildInstructions(SIGNUP), buildInstructions(SIGNUP, "info")]) {
-      expect(block(t)).toMatch(/share `dashboard\.url`/);
-      expect(block(t)).toMatch(/their tracked site/);
-      expect(block(t)).toMatch(/once per conversation/);
-    }
+  it("the full build names when to share it: their tracked site, once", () => {
+    const t = buildInstructions(SIGNUP);
+    expect(block(t)).toMatch(/share `dashboard\.url`/);
+    expect(block(t)).toMatch(/their tracked site/);
+    expect(block(t)).toMatch(/once per conversation/);
+  });
+
+  it("the info build (the ChatGPT app) describes it, as the neutral build does", () => {
+    const para = block(buildInstructions(SIGNUP, "info"))!;
+    expect(para).toMatch(/can be shared/);
+    expect(para).not.toMatch(/share `dashboard\.url`|once per conversation/);
   });
 
   it("is a short block beside the trigger guidance", () => {
@@ -394,13 +411,16 @@ describe("instructions: the dashboard link", () => {
 
 describe("instructions: the tracked-sites block (weekly_changes)", () => {
   const block = (t: string) => t.split("\n\n").find((p) => p.startsWith("TRACKED SITES."));
+  // Described on both directories' builds: the Claude connector (neutral) and
+  // the ChatGPT app (info), where relaying it after an unrelated answer is
+  // content the user did not ask for (OpenAI 3.3a).
   const neutralBuilds = [
     ["neutral (Claude)", buildInstructions(SIGNUP, "link", "http", true, "neutral")],
     ["neutral + info", buildInstructions(SIGNUP, "info", "http", true, "neutral")],
+    ["info (ChatGPT)", buildInstructions(SIGNUP, "info")],
   ] as const;
   const otherBuilds = [
     ["default", buildInstructions(SIGNUP)],
-    ["info", buildInstructions(SIGNUP, "info")],
     ["hosted", buildInstructions(SIGNUP, "link", "http")],
   ] as const;
 

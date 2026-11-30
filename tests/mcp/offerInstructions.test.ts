@@ -6,8 +6,8 @@
  * the link kept as a link, and the blocked tool called again once the user's plan includes it.
  *
  * What it may say differs by surface, as the reply does (tools/upgradeOffer.ts): ChatGPT's (info
- * style) explains the plan and links where plans are described, with no price, trial or urging
- * (OpenAI's plugin guidelines 5.1); a link-style server's tells the model to give the offer; the
+ * style) describes the field, explaining the plan and linking where plans are described, with no
+ * price or trial (OpenAI's plugin guidelines 3.3a, 5.1); a link-style server's tells the model to give the offer; the
  * Claude connector's (neutral copy) describes it, because Anthropic's review rejects instructions
  * that tell Claude to promote a product or to call a tool the user did not ask for.
  */
@@ -59,10 +59,12 @@ describe("the offer paragraph", () => {
     const p = offerParagraph(chatgpt)!;
     expect(p).toMatch(/where plans are described/i);
     expect(p).toMatch(/not a pitch/i);
-    expect(p).toMatch(/no price, no trial/i);
+    expect(p).toMatch(/no price and no trial/i);
     // (Without the field names: `offer.upgrade_url` is one.)
-    expect(p.replace(/`[^`]*`/g, "").replace(/no price, no trial/i, "")).not.toMatch(/\$|\/month|subscrib|upgrade|checkout|discount|free trial|card/i);
+    expect(p.replace(/`[^`]*`/g, "").replace(/no price and no trial/i, "")).not.toMatch(/\$|\/month|subscrib|upgrade|checkout|discount|free trial|card/i);
     expect(p).toMatch(/plan now includes it/i);
+    // Described, as on the Claude connector (OpenAI 3.3a, 5.1): no imperative aimed at the model.
+    expect(p).not.toMatch(/\b(say what|answer what you can|call the blocked tool|do not urge)\b/i);
   });
 
   it("the Claude connector is told what the field is, not what to do: no instruction to promote, and the tool again only on the user's word", () => {

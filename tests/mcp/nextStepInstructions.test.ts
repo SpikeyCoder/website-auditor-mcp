@@ -6,7 +6,9 @@
  * compare_competitors) only if the user says yes. It states no money: both
  * directories reject promotion, and the field only ever appears for a member.
  * On the Claude connector (neutral copy) it is described, not directed, because
- * Anthropic's review rejects instructions that tell Claude to call a tool.
+ * Anthropic's review rejects instructions that tell Claude to call a tool; on the
+ * ChatGPT app (info style) too, because OpenAI's plugin guidelines forbid inserting
+ * content the user did not ask for and promoting upgrades (3.3a, 5.1).
  */
 import { describe, it, expect } from "vitest";
 import { buildInstructions } from "../../src/mcp/instructions.js";
@@ -45,19 +47,19 @@ describe("the next_step paragraph", () => {
     });
   }
 
-  it("a local install and the ChatGPT app are told the order, and to call the tools only if the user says yes", () => {
-    for (const [, text] of variants.slice(0, 2)) {
-      const p = nextStepParagraph(text)!;
-      expect(p).toMatch(/answer the user's question first/i);
-      expect(p).toMatch(/only if the user says yes/i);
-      expect(p).toMatch(/drop it/i);
-    }
+  it("a local install is told the order, and to call the tools only if the user says yes", () => {
+    const p = nextStepParagraph(variants[0]![1])!;
+    expect(p).toMatch(/answer the user's question first/i);
+    expect(p).toMatch(/only if the user says yes/i);
+    expect(p).toMatch(/drop it/i);
   });
 
-  it("the Claude connector is told what it is, not what to do, and that the tools run only when asked for", () => {
-    const p = nextStepParagraph(variants[2]![1])!;
-    expect(p).toMatch(/only when the user asks/i);
-    // Described: no instruction to call a tool and no imperative aimed at the model.
-    expect(p).not.toMatch(/\b(call|offer|raise|mention|tell|say)\b(?! the user)/i);
+  it("the ChatGPT app and the Claude connector are told what it is, not what to do, and that the tools run only when asked for", () => {
+    for (const [label, text] of variants.slice(1)) {
+      const p = nextStepParagraph(text)!;
+      expect(p, label).toMatch(/only when the user asks/i);
+      // Described: no instruction to call a tool and no imperative aimed at the model.
+      expect(p, label).not.toMatch(/\b(call|offer|raise|mention|tell|say)\b(?! the user)/i);
+    }
   });
 });

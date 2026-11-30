@@ -144,7 +144,7 @@
     },
     {
       "name": "confirm_facts",
-      "description": "Confirm business facts [writes confirmed facts]. Confirm the business facts a site's fixes are written from, as the owner confirms them: only facts the owner was shown and confirmed or corrected themselves — never on the owner's behalf — sending back exactly the seen that came with them. If the site's facts changed since they were shown, nothing is confirmed and the current facts come back to show the owner again. Requires Pro."
+      "description": "Confirm business facts [destructive: replaces confirmed facts]. Confirm the business facts a site's fixes are written from, as the owner confirms them: only facts the owner was shown and confirmed or corrected themselves — never on the owner's behalf — sending back exactly the seen that came with them. If the site's facts changed since they were shown, nothing is confirmed and the current facts come back to show the owner again. Requires Pro."
     },
     {
       "name": "check_fix",

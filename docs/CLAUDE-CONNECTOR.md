@@ -116,7 +116,11 @@ first". So on the Claude box:
   - Paywall guidance is unchanged: when a tool answers PRO_REQUIRED, the model is
     still told to relay the price and trial that the answer states.
 - **Both default off.** The ChatGPT box, npm/stdio and `.mcpb` installs are
-  unchanged; `tests/http/claudeConnector.test.ts` pins that.
+  unchanged; `tests/http/claudeConnector.test.ts` pins that. One exception
+  since 2026-11-29: the ChatGPT box (info style) gets the same descriptive
+  instruction blocks too (`describe` in src/mcp/instructions.ts), because
+  OpenAI's daily MCP scan held the directive ones; its tool descriptions keep
+  their own INFO_EDITS, not NEUTRAL_EDITS.
 
 ## What already met Anthropic's requirements
 

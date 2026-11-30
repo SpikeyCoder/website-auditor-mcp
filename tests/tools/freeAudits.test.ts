@@ -328,10 +328,14 @@ describe("check_upgrade_status for a free ChatGPT account", () => {
 
 
 describe("the server instructions with the flag on", () => {
-  it("tell the model to call run_audit rather than decline from the plan sentence", () => {
+  it("say the plan sentence does not settle whether an account can audit: run_audit's answer does", () => {
     const args = ["https://x/", "info", "http", true, "full"] as const;
     const added = buildInstructions(...args, true).slice(buildInstructions(...args).length);
-    expect(added).toContain("call run_audit rather than declining in advance");
+    expect(added).toContain("does not settle whether a connected account can audit");
+    expect(added).toContain("run_audit's own answer says so");
+    // Described on the ChatGPT app (OpenAI 3.3a): next_steps run only when the user asks.
+    expect(added).toMatch(/only when the user asks/);
+    expect(added).not.toMatch(/say them back|call run_audit rather than/i);
     expect(added).not.toMatch(/\$\s?\d|trial|upgrade|subscri|\bpro\b/i);
   });
 });
