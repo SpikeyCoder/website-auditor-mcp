@@ -302,8 +302,27 @@ The API's variable is wiped by its next deploy unless the repository variable
 environment). `WA_FREE_AUDITS=chatgpt` is ignored on `website-auditor-mcp-claude`;
 that service has its own value, below. Turn off: the same two commands with `FREE_CHATGPT_AUDITS=off`
 and `WA_FREE_AUDITS=off` (either one alone also ends the free audit: the tools
-stop offering it, or the API refuses it). `gcloud run deploy --source .` keeps
+stop offering it, or the API refuses it; set `WA_FREE_AUDITS=off` first or
+together, because the texts now state the allowance as fact and the API's flag
+off alone leaves them promising what it refuses). `gcloud run deploy --source .` keeps
 the service's environment, so a plain release does not change the flag.
+
+With the flag on, what said an audit needs a plan says the allowance (`3 audits
+a month are free on an account connected through ChatGPT that has no plan;
+weekly tracking of a site and more are not included in the free audits`; no paid plan is named,
+priced or trialled) on this service too:
+
+- the descriptions of `run_audit` and `get_ai_visibility` (the allowance),
+  `get_report` (what an account with free audits can read) and
+  `get_sample_audit` (what a real audit has);
+- the instructions' billing paragraph, their not-connected clause and PRO_REQUIRED
+  clause (which now says the tool is not in the plan, not that audits need one),
+  and the sentence after the opening of the FREE AUDITS paragraph;
+- the `AUTH_REQUIRED` and `check_upgrade_status` answers a visitor with no
+  connection gets, and the sample audit's note, which any caller not on a pasted
+  key reads, a connected member too (the tool looks up no tier).
+
+That is new text on the service OpenAI's daily scan reads.
 
 ### The same free audit in Claude's connector (`WA_FREE_AUDITS=claude`)
 
@@ -324,8 +343,31 @@ against the same allowance). Turn on, once that release is on
 gcloud run services update website-auditor-mcp-claude --region us-central1 --update-env-vars WA_FREE_AUDITS=claude
 ```
 
-It changes no tool description and adds no `next_steps` there; the server
-instructions gain one descriptive FREE AUDITS paragraph.
+It adds no `next_steps` there; the server instructions gain one descriptive
+FREE AUDITS paragraph. With the flag on, what said an audit needs a plan says
+the allowance (`3 audits a month are free on an account connected through
+Claude that has no plan`, then what a plan adds) instead, so the reviewed
+neutral copy changes on this service:
 
-Turn off: `WA_FREE_AUDITS=off` there, or the API's repository variable
+- the descriptions of `run_audit`, `get_ai_visibility`, `get_report` and
+  `get_sample_audit` ("Requires a Website Auditor subscription" in the first
+  three, "needs a subscription" in the last): the first two say the allowance,
+  `get_report` what an account with free audits can read, `get_sample_audit`
+  what a real audit has;
+- the instructions' billing paragraph ("Auditing real domains needs a Website
+  Auditor subscription"), the not-connected clause of their error guidance, and
+  the sentence after the opening of the FREE AUDITS paragraph (which no longer
+  points at a "plan sentence" that said audits need a plan);
+- the answers a visitor with no connection gets, `AUTH_REQUIRED` and
+  `check_upgrade_status`, and the sample audit's note, which any caller not on
+  a pasted key reads, a connected member too (the tool looks up no tier).
+
+`check_upgrade_status` for an account the API does not mark is unchanged: this
+server refuses it an audit. The directory listing text in
+docs/CLAUDE-CONNECTOR.md says "3 audits a month are free" too: submit it only
+once the flag is on here, and put "audits need a Pro subscription" back when
+turning the flag off.
+
+Turn off: `WA_FREE_AUDITS=off` there (first, or together with the API's flag:
+the texts state the allowance as fact), or the API's repository variable
 `FREE_CLAUDE_AUDITS=off` and a deploy (either one alone ends it).

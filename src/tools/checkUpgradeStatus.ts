@@ -18,7 +18,7 @@ import type { WeeklyChanges } from "../api/types.js";
 import type { PaidPlan } from "../api/plans.js";
 import { API_KEY_PREFIX, MALFORMED_KEY_MESSAGE } from "../auth/entitlements.js";
 import { WaApiError } from "../api/errors.js";
-import { ALREADY_CONNECTED_NOTE, fromApiError, isFreeAuditCaller, keySetupNote, ok, UNVERIFIED_MESSAGE, type ToolDeps, type ToolResult } from "./context.js";
+import { ALREADY_CONNECTED_NOTE, fromApiError, freeAllowance, freeAllowanceApplies, isFreeAuditCaller, keySetupNote, ok, UNVERIFIED_MESSAGE, type ToolDeps, type ToolResult } from "./context.js";
 import { oauthEnabled } from "../auth/oauth.js";
 import { startWeeklyChanges, NO_WEEKLY } from "./weeklyChanges.js";
 import { PRICE, tracedLink, plansAreDescribedAt } from "./upgrade.js";
@@ -109,11 +109,17 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
             // This success carries no challenge, so no prompt follows it; and
             // how a host connects differs (ChatGPT offers it mid-chat, Codex
             // and Cursor sign in ahead), so the copy names neither.
-            `Connect a Website Auditor account in your app — there is no key to paste. Audits also need ` +
-            (deps.config.upsellStyle === "info"
-              // The space before each stop keeps the URL a token of its own.
-              ? `a Website Auditor plan on the connected account. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)} .`
-              : `an active subscription on the connected account: ${upgradeUrl} .`) +
+            `Connect a Website Auditor account in your app — there is no key to paste. ` +
+            (freeAllowanceApplies(deps)
+              // Where the account will have free audits, what they are and not that audits need a plan. No price or trial
+              // here: this reply states none to someone who has not connected, on any surface (the first-connection
+              // AUTH_REQUIRED and the sample's note are where a link-style answer states Pro's terms).
+              ? `${freeAllowance(deps.config.upsellStyle)}. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)} .`
+              : `Audits also need ` +
+                (deps.config.upsellStyle === "info"
+                  // The space before each stop keeps the URL a token of its own.
+                  ? `a Website Auditor plan on the connected account. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)} .`
+                  : `an active subscription on the connected account: ${upgradeUrl} .`)) +
             ` ${ALREADY_CONNECTED_NOTE}`
           : deps.config.upsellStyle === "info"
           ? `No API key is configured. A key comes from a Website Auditor plan. ` +
@@ -224,6 +230,12 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
     // Never subscribed or lapsed, under info style: the account's own state
     // and where plans are described — no price, no trial, no "subscribe at"
     // (plansAreDescribedAt).
+    //
+    // "Locked" stays here, on a server that offers free audits too, and decided so it is not raised again: an
+    // account the API marked (a lapsed subscriber included) is answered by the branch above, so it is only the
+    // account the API did not mark that reaches this one, and this server's own gate (gateAuditTool) refuses an
+    // audit to it, as the API does a pasted key or a connection made through another client. Saying the allowance
+    // to it would promise what run_audit then refuses (tests/tools/freeAudits.test.ts pins it).
     message =
       `${sub.status === "none" ? "No active plan" : `Plan not active (status: ${sub.status})`} — audits and ` +
       `every other tool are locked, except get_recommendations, which still lists the next steps from an ` +
@@ -236,6 +248,7 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
     const facts = await fetchOfferFacts(deps, "check_upgrade_status");
     offerLink = link(true);
     const never = sub.status === "none";
+    // (Locked on a free-audit server too, for the account the API did not mark: see the info branch above.)
     const locked = `audits and every other tool are locked, except get_recommendations, which still lists the next steps from an audit already on record.`;
     if (never) {
       message = `No active subscription — ${locked} ` + (

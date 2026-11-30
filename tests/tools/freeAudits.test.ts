@@ -6,9 +6,11 @@
  * audit it ran, with `next_steps` that are plain facts and tool names. Every
  * other tool is gated as before, with the same neutral reply and the same
  * plans link (the ChatGPT page OpenAI already reviewed). Anything but that
- * service is unchanged.
+ * service says what it always did, except where the allowance wording replaced
+ * "audits need a plan" (tests/tools/freeAllowanceWording.test.ts).
  */
 import { describe, it, expect, vi } from "vitest";
+import { FREE_AUDITS_CLAUSE } from "../../src/tools/context.js";
 import { runAudit } from "../../src/tools/runAudit.js";
 import { getAiVisibility } from "../../src/tools/getAiVisibility.js";
 import { getReport } from "../../src/tools/getReport.js";
@@ -272,7 +274,9 @@ describe("the tier resolver", () => {
   });
 });
 
-describe("the Claude connector and link-style servers are unchanged", () => {
+describe("a server without the flag, and what the flag changes", () => {
+  // (A guard in name only: the flag-off call is the default call. The flag-off wording is pinned literally in
+  // tests/tools/freeAllowanceWording.test.ts, "without the flag the descriptions say what they always did".)
   it("descriptions and instructions are byte-identical with the flag off", () => {
     for (const spec of SERVED_TOOLS) {
       for (const [style, copy] of [["link", "full"], ["info", "full"], ["link", "neutral"]] as const) {
@@ -282,14 +286,24 @@ describe("the Claude connector and link-style servers are unchanged", () => {
     const args = ["https://x/", "info", "http", true, "full"] as const;
     expect(buildInstructions(...args, false)).toBe(buildInstructions(...args));
   });
-  it("the flag changes exactly the three tools' descriptions and adds one paragraph", () => {
+  // Deliberately changed (the free allowance wording, tests/tools/freeAllowanceWording.test.ts): the flag used to
+  // change the three tools' descriptions and ONLY append one paragraph, which left "Auditing real domains needs a
+  // plan" and get_sample_audit's "needs a plan" standing beside a paragraph saying the opposite. Where free audits
+  // exist those two sentences now say the allowance; everything else is byte-identical, as the paragraph count shows.
+  it("the flag changes the three tools' descriptions and get_sample_audit's, and the billing and first-connection sentences, and adds one paragraph", () => {
     const changed = SERVED_TOOLS.filter((s) => descriptionFor(s, "info", "full", true) !== descriptionFor(s, "info", "full"));
-    expect(changed.map((s) => s.name).sort()).toEqual(["get_ai_visibility", "get_report", "run_audit"]);
+    expect(changed.map((s) => s.name).sort()).toEqual(["get_ai_visibility", "get_report", "get_sample_audit", "run_audit"]);
     for (const s of changed) expect(descriptionFor(s, "info", "full", true)).not.toMatch(/\$\s?\d|trial|upgrade|subscri|\bpro\b/i);
     const args = ["https://x/", "info", "http", true, "full"] as const;
-    const on = buildInstructions(...args, true);
-    expect(on.startsWith(buildInstructions(...args))).toBe(true);
-    expect(on.slice(buildInstructions(...args).length)).not.toMatch(/\$\s?\d|trial|upgrade|subscri|\bpro\b/i);
+    const [off, on] = [buildInstructions(...args), buildInstructions(...args, true)].map((t) => t.split("\n\n"));
+    expect(on.length).toBe(off!.length + 1);
+    // Two paragraphs differ, and these two: billing, and the error guidance whose first-connection clause says what to tell a visitor.
+    const changedParagraphs = off!.filter((p, i) => p !== on[i]);
+    expect(changedParagraphs).toHaveLength(2);
+    expect(on.some((p, i) => p !== off![i] && p.startsWith(FREE_AUDITS_CLAUSE))).toBe(true);
+    expect(on.some((p, i) => p !== off![i] && p.includes('details.connection "not_connected"'))).toBe(true);
+    expect(on[on.length - 1]).toContain("FREE AUDITS.");
+    expect(on[on.length - 1]).not.toMatch(/\$\s?\d|trial|upgrade|subscri|\bpro\b/i);
   });
   it("a server without the flag gates the three tools exactly as before", async () => {
     const deps = chatgptDeps({ flag: false });
@@ -328,11 +342,15 @@ describe("check_upgrade_status for a free ChatGPT account", () => {
 
 
 describe("the server instructions with the flag on", () => {
-  it("say the plan sentence does not settle whether an account can audit: run_audit's answer does", () => {
+  // (Reworded with the allowance wording: the paragraph used to say "the plan sentence above does not settle whether
+  // an account can audit", pointing at a billing sentence that said audits need a plan. That sentence now says the
+  // allowance, so the paragraph says what still holds: run_audit's own answer settles it.)
+  it("say run_audit's answer settles whether an account can audit", () => {
     const args = ["https://x/", "info", "http", true, "full"] as const;
-    const added = buildInstructions(...args, true).slice(buildInstructions(...args).length);
-    expect(added).toContain("does not settle whether a connected account can audit");
-    expect(added).toContain("run_audit's own answer says so");
+    const on = buildInstructions(...args, true);
+    const added = on.slice(on.indexOf("FREE AUDITS."));
+    expect(added).toContain("is settled by run_audit's own answer");
+    expect(added).not.toMatch(/plan sentence/);
     // Described on the ChatGPT app (OpenAI 3.3a): next_steps run only when the user asks.
     expect(added).toMatch(/only when the user asks/);
     expect(added).not.toMatch(/say them back|call run_audit rather than/i);

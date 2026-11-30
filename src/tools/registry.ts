@@ -14,6 +14,7 @@ import type { ZodRawShape } from "zod";
 import { OUTPUT_SCHEMAS } from "./outputSchemas.js";
 import type { ToolCopy, UpsellStyle } from "../config.js";
 import { FALLBACK_PRICE, PRICE } from "./upgrade.js";
+import { FREE_AUDITS_CLAUSE, freeAllowance, freeAudience } from "./context.js";
 
 export type ToolTier = "free" | "pro";
 
@@ -592,6 +593,7 @@ const INFO_EDITS: Partial<Record<string, Array<[string, string]>>> = {
   get_sample_audit: [
     [' Use this whenever someone wants to "try it," "see a demo," "show me what this does," "what does the output look like," or is deciding whether Website Auditor is worth subscribing to — and use it INSTEAD of refusing when no API key is configured.',
       " Use this when someone asks what a Website Auditor report looks like, or wants to see one before connecting an account. It works with no account connected."],
+    // (Where free audits exist, freeAuditEdits has replaced the sentence this one ends before it runs.)
     [" needs a subscription.", " needs a Website Auditor plan."],
   ],
 };
@@ -714,8 +716,53 @@ const NEUTRAL_TITLES: Partial<Record<string, string>> = {
  * true then, with no price, trial or plan pitch.
  */
 const FREE_AUDIT_TOOLS = new Set(["run_audit", "get_ai_visibility", "get_report"]);
-const FREE_AUDIT_SUFFIX =
-  " Works on a connected Website Auditor account. Part of a result depends on the account's plan; `next_steps`, when present, lists what the result found that another tool can act on.";
+/** Of those, the two that run an audit and so count against the allowance; get_report only reads one. */
+const FREE_AUDIT_RUNNERS = new Set(["run_audit", "get_ai_visibility"]);
+
+/**
+ * What a free-audit tool's description says in place of "Requires a Website Auditor plan/subscription" where free
+ * audits exist, which that sentence was false for. The allowance for the two tools that run an audit, said as
+ * the same clause on both surfaces. ChatGPT's keeps the plan-dependent-result and next_steps sentence; the Claude
+ * connector's has no next_steps to describe (its free audit adds none) and no plan sentence.
+ */
+function freeAuditSuffix(tool: string, style: UpsellStyle, neutral: boolean): string {
+  // "free" in a ChatGPT description, decided so it is not raised again: OpenAI's 5.1 forbids advertising "free trials,
+  // discounts, or promotions" and promoting upgrades, and allows explaining what the user's current plan includes.
+  // An allowance is the second: it is what the account has, as the replies and instructions that already say
+  // "free audits left" state it, with no trial, no price, no plan named and no call to act (tests/tools/freeAudits.test.ts
+  // BANNED leaves `free` out for that reason, and bans the rest). It is one clause, and easy to take out of this
+  // function if the scan objects.
+  //
+  // get_report only reads, so it states no allowance: it says what an account with free audits can read, the report of
+  // an audit it ran (the instructions' FREE AUDITS paragraph says so too). It says nothing of other reports: this server
+  // does not decide that (the API serves the report), and the description does not claim what it cannot check; the
+  // "Requires a Website Auditor subscription" it replaces claimed it of all of them.
+  const runs = FREE_AUDIT_RUNNERS.has(tool);
+  const works = ` Works on a connected Website Auditor account. ${runs
+    ? `${FREE_AUDITS_CLAUSE} on ${freeAudience(style)}.`
+    : "An account with free audits can read the report of an audit it ran."}`;
+  // The caveat of a free audit the model needs to pick a tool by, said alike on both (the instructions' FREE AUDITS
+  // paragraph says the rest); ChatGPT's also keeps its plan-dependent-result and next_steps sentence.
+  const caveat = runs ? " Those audits may check fewer AI engines than a full audit, and the result says which." : "";
+  return neutral
+    ? `${works}${caveat}`
+    : `${works}${caveat} Part of a result depends on the account's plan; \`next_steps\`, when present, lists what the result found that another tool can act on.`;
+}
+
+/**
+ * Edits for the descriptions of the tools whose words were about the plan where free audits exist, applied before
+ * every other: get_sample_audit says what a real audit needs, which is not a plan there. Phrase-level like the
+ * others, so the description stays verbatim apart from it, and like theirs it is pinned by its outcome
+ * (tests/tools/freeAllowanceWording.test.ts), not made to throw when the phrase it replaces is reworded.
+ */
+function freeAuditEdits(tool: string, style: UpsellStyle, copy: ToolCopy): Array<[string, string]> {
+  return tool === "get_sample_audit"
+    ? [[
+        " — auditing a real domain needs a subscription.",
+        `. For a real audit, ${freeAllowance(style, { neutral: copy === "neutral" })}.`,
+      ]]
+    : [];
+}
 
 /**
  * A tool's description as this server's upsell style and tool copy may publish
@@ -723,15 +770,19 @@ const FREE_AUDIT_SUFFIX =
  * later transform that appends text cannot let it through on an info server.
  */
 export function descriptionFor(spec: ToolSpec, style: UpsellStyle, copy: ToolCopy = "full", freeAudits = false): string {
-  // Neutral copy (the Claude connector) keeps the reviewed descriptions with the
-  // free audit on: the server instructions describe it instead.
-  const suffix = freeAudits && copy !== "neutral" && FREE_AUDIT_TOOLS.has(spec.name)
-    ? FREE_AUDIT_SUFFIX
+  // Where free audits exist (`freeAudits`) the three free-audit tools and get_sample_audit say so, on the Claude
+  // connector as on ChatGPT: "Requires a Website Auditor subscription" is false for them there. Keyed on the flag
+  // alone, as the ChatGPT descriptions already were, and decided so it is not raised again: config.freeAudits is
+  // on only with the Claude service's own settings (link style, the claude channel, neutral copy) or the ChatGPT
+  // service's, and a stdio server given those is a misconfiguration, not a surface.
+  const suffix = freeAudits && FREE_AUDIT_TOOLS.has(spec.name)
+    ? freeAuditSuffix(spec.name, style, copy === "neutral")
     : copy === "neutral"
       ? PRO_SUFFIX_NEUTRAL[style]
       : style === "info" ? PRO_SUFFIX_INFO : proSuffix(PRICE);
   let text = spec.description.split(PRO_SUFFIX).join(suffix);
   const edits = [
+    ...(freeAudits ? freeAuditEdits(spec.name, style, copy) : []),
     ...(style === "info" ? INFO_EDITS[spec.name] ?? [] : []),
     ...(copy === "neutral" ? NEUTRAL_EDITS[spec.name] ?? [] : []),
   ];

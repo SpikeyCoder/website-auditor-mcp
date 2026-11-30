@@ -10,7 +10,7 @@ import type { ErrorCode } from "../api/errors.js";
 import { WaApiError, isKeyRejection, FREE_AUDIT_LIMIT_REASON, validMonthlyReset, allowanceNote as allowanceNoteOf } from "../api/errors.js";
 import { isDirectoryChannel } from "../config.js";
 import { isPro } from "../auth/entitlements.js";
-import { upgradeLink, tagSource, tagSite, siteHostname, PRICE, plansAreDescribedAt } from "./upgrade.js";
+import { upgradeLink, tagSource, tagSite, siteHostname, PRICE, plansAreDescribedAt, trialTerms } from "./upgrade.js";
 import { oauthEnabled, wwwAuthenticateChallenge } from "../auth/oauth.js";
 import type { EventSink } from "../telemetry/events.js";
 
@@ -252,6 +252,73 @@ export const FREE_MONTHLY_AUDITS = 3;
 /** The audits a day Pro includes (the portal's Pro card says the same): keep them in step. */
 export const PRO_DAILY_AUDITS = 10;
 
+/** The allowance as a clause, the one way every surface says it: "3 audits a month are free" (plural: tests/tools/freeAllowanceWording.test.ts pins the allowance above one). */
+export const FREE_AUDITS_CLAUSE = `${FREE_MONTHLY_AUDITS} audits a month are free`;
+
+/**
+ * The allowance and what the plan adds to it, the sentence every surface that has free audits says in place of
+ * "audits need a plan" (no full stop, so a caller can go on). The first half is the same on ChatGPT and Claude, and
+ * so is who it is said of (freeAudience) and the rest it names: weekly tracking of a site "and more". Not "and the other tools": a free account has
+ * get_recommendations, get_report for an audit it ran, check_upgrade_status and get_sample_audit too, so that would
+ * be false; not tracking alone: that reads as the only difference, and it is not (the free audits check fewer AI
+ * engines, and comparison, fixes, benchmarks and the growth plan are the plan's). The tool that is blocked, and the
+ * free audits' own limits, are said by the PRO_REQUIRED answer for that tool. The words are what each directory
+ * lets a surface say (see upgradeOffer.ts mayPromote):
+ *   info (ChatGPT, OpenAI's plugin guidelines 5.1)  what the free audits leave out, which a plugin may explain:
+ *                                                    no plan named, no price, no trial.
+ *   neutral (the Claude connector's descriptions    what needs a subscription: the idiom its reviewed copy
+ *   and instructions, which its review reads)       already uses ("Requires a Website Auditor subscription").
+ *   otherwise (a link-style answer)                 what Pro adds, with `proTerms` (a price, a trial) after
+ *                                                    "Pro" where the answer states them.
+ * `proTerms` is shown only in the last form: the other two never state a price or a trial, and ignore it. It says
+ * no site scope (own site, any site): the API decides that, and run_audit's own answer says it.
+ * tests/tools/offerParity.test.ts pins that every surface says the same allowance.
+ */
+export function freeAllowance(
+  style: WaConfig["upsellStyle"],
+  opts: { neutral?: boolean; proTerms?: string } = {},
+): string {
+  const rest = "weekly tracking of a site and more";
+  const free = `${FREE_AUDITS_CLAUSE} on ${freeAudience(style)}`;
+  if (style === "info") return `${free}; ${rest} are not included in the free audits`;
+  if (opts.neutral) return `${free}; ${rest} need a Website Auditor subscription`;
+  return `${free}; Pro${opts.proTerms ? ` (${opts.proTerms})` : ""} adds ${rest}`;
+}
+
+/**
+ * Whose connection has the free audits on a service of this style: an account without a plan (a member has more),
+ * connected through the assistant the service is for, "ChatGPT" on the info-style service and "Claude" on the other
+ * (WA_FREE_AUDITS gives each its own channel, config.freeAuditsChannel). website-auditor-api grants them to a
+ * connection made through ChatGPT or Claude and to no other client, so Cursor, Codex and a command-line client
+ * that reach the same URL are not who the sentence is about, and it does not say they are. Derived from the style,
+ * which is all buildInstructions and descriptionFor know of the service: loadConfig ties the channels to their
+ * styles (chatgpt only with info style, claude only with link style and neutral copy), so they cannot differ.
+ */
+export function freeAudience(style: WaConfig["upsellStyle"]): string {
+  return `an account connected through ${style === "info" ? "ChatGPT" : "Claude"} that has no plan`;
+}
+
+/**
+ * Whether the free audits are the truth for the caller of this request, and so may be said to it: the server
+ * offers them (config.freeAudits, only the hosted ChatGPT and Claude services) and the caller is not on a pasted
+ * key, which never has them (website-auditor-api grants free audits to an OAuth connection made through ChatGPT
+ * or Claude and to nothing else). A caller with nothing connected yet counts: connecting is how they get them, and
+ * so does one whose token did not resolve (authVia "unresolved_token"), told to reconnect: a caller that returns
+ * the reconnect answer first does not reach this.
+ * Everywhere else (npm, stdio, the Claude desktop extension, a key) an audit does need a plan, and says so.
+ * It is not whether this account is eligible: the API decides that, and run_audit's own answer says it.
+ *
+ * Decided, so it is not raised again: the surfaces that build words from a flag do not share one predicate, each
+ * uses the narrowest it can know (descriptionFor only the flag, buildInstructions the flag and Mixed Auth, a reply
+ * the request); free audits run only over an OAuth connection (isFreeAuditCaller), so a server with the flag and no
+ * OAuth cannot grant them on any surface, and that misconfiguration is not papered over here. Nor is the tier asked:
+ * get_sample_audit looks none up by design, and the sentence it replaced ("you need a plan") was as tier-blind.
+ */
+export function freeAllowanceApplies(deps: Pick<ToolDeps, "config" | "transport" | "authVia">): boolean {
+  // OAuth is what free audits run over (isFreeAuditCaller): a server with the flag and no OAuth cannot grant them.
+  return deps.config.freeAudits === true && deps.transport === "http" && oauthEnabled(deps.config) && deps.authVia !== "key";
+}
+
 function freeLimitKind(details: unknown): "cadence" | "daily_cap" | "monthly_cap" {
   const limit = (details as { limit?: unknown } | undefined)?.limit;
   return limit === "cadence" || limit === "monthly_cap" ? limit : "daily_cap";
@@ -366,7 +433,7 @@ export async function noAuditYet(deps: ToolDeps, site: string): Promise<ToolResu
   }
   return err(
     "NOT_FOUND",
-    `No audit of ${host} is on record yet, and running one requires an active Website Auditor subscription (${PRICE}; eligible new customers get a 7-day free trial \u2014 payment method required to start, no charge until the trial ends). ` +
+    `No audit of ${host} is on record yet, and running one requires an active Website Auditor subscription (${trialTerms()}). ` +
       `Subscribe at ${upgradeUrl}. ${sample}`,
     { upgrade_url: upgradeUrl },
   );
@@ -549,9 +616,14 @@ export async function gateKeyedTool(
             // No price or trial: see plansAreDescribedAt.
             // The space before each stop keeps the URL a token of its own now
             // that a sentence follows it.
-            ? `Audits also need a Website Auditor plan on the connected account. ${plansAreDescribedAt(deps.config, site)} .`
-            : `Audits also require an active subscription on the connected account (${PRICE}; eligible new customers ` +
-              `get a 7-day free trial — payment method required to start, no charge until the trial ends): ${upgradeUrl} .`) +
+            // Where the account will have free audits (freeAllowanceApplies) it is told what they are, not that
+            // audits need a plan: the first thing a visitor reads before connecting.
+            ? (freeAllowanceApplies(deps)
+              ? `${freeAllowance(deps.config.upsellStyle)}. ${plansAreDescribedAt(deps.config, site)} .`
+              : `Audits also need a Website Auditor plan on the connected account. ${plansAreDescribedAt(deps.config, site)} .`)
+            : (freeAllowanceApplies(deps)
+              ? `${freeAllowance(deps.config.upsellStyle, { proTerms: trialTerms() })}. ${plansAreDescribedAt(deps.config, site)} .`
+              : `Audits also require an active subscription on the connected account (${trialTerms()}): ${upgradeUrl} .`)) +
           // Last, as a condition: the way out for the reader it is for, after
           // everything a first-time visitor needs.
           ` ${ALREADY_CONNECTED_NOTE}`,
@@ -575,7 +647,7 @@ export async function gateKeyedTool(
         (deps.config.upsellStyle === "info"
           ? `Auditing real domains needs a Website Auditor plan and an API key from it. ` +
             `${plansAreDescribedAt(deps.config, site)}. ${keySetupNote(deps.transport)}`
-          : `To audit real domains, subscribe (${PRICE}; eligible new customers get a 7-day free trial — payment method required to start, no charge until the trial ends) and create a key at ${upgradeUrl} . ${keySetupNote(deps.transport)}`),
+          : `To audit real domains, subscribe (${trialTerms()}) and create a key at ${upgradeUrl} . ${keySetupNote(deps.transport)}`),
       { upgrade_url: upgradeUrl },
     );
   }
@@ -696,9 +768,12 @@ export async function gateProTool(
     // account's current plan, and where plans are described.
     return err("PRO_REQUIRED", planNotIncludedMessage(deps.config, site), { upgrade_url: upgradeUrl, details: { reason: PLAN_REQUIRED_REASON } });
   }
+  // (Unchanged where free audits exist, and decided so it is not raised again: this is the fallback a handler run directly
+  // returns, and the reply a user reads is withUpgradeOffer's, worded for the tool that was blocked. The list is what
+  // Pro unlocks, not a claim that an account without a plan cannot audit.)
   return err(
     "PRO_REQUIRED",
-    `This tool requires an active Website Auditor subscription (${PRICE}; eligible new customers get a 7-day free trial — payment method required to start, no charge until the trial ends). ` +
+    `This tool requires an active Website Auditor subscription (${trialTerms()}). ` +
       `Subscribe at ${upgradeUrl} to unlock audits, AI-visibility checks, monitoring, deltas, benchmarks and competitor comparison. ` +
       `In the meantime get_sample_audit works with no subscription and shows the exact output format.`,
     { upgrade_url: upgradeUrl, details: { reason: PLAN_REQUIRED_REASON } },

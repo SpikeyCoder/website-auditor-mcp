@@ -27,7 +27,7 @@ box can't simply be reused:
 | URL / `resource` | `https://mcp.website-auditor.io/mcp` | `https://claude-mcp.website-auditor.io/mcp` (proposed) |
 | Sign-in signal (`WA_AUTH_CHALLENGE`) | `result`: a 200 `AUTH_REQUIRED` carrying `_meta["mcp/www_authenticate"]` | `http`: a **401 + `WWW-Authenticate`** before the tool runs |
 | Paywall answers (`WA_UPSELL_STYLE`) | `info`: no price or trial (OpenAI rules) | `link`: the $49/month price, the trial and its terms |
-| Tool descriptions (`WA_TOOL_COPY`) | `full` (under `info`, already free of any price) | `neutral`: "Requires a Website Auditor subscription." |
+| Tool descriptions (`WA_TOOL_COPY`) | `full` (under `info`, already free of any price) | `neutral`: "Requires a Website Auditor subscription." (with free audits on, `run_audit` and `get_ai_visibility` say "3 audits a month are free" instead, `get_report` says what an account with free audits can read, and `get_sample_audit` says what a real audit has: RELEASING.md) |
 | Dashboard link tag (`WA_LINK_CHANNEL`) | `chatgpt` | `claude` |
 
 **`WA_LINK_CHANNEL`.** Pro members' replies from seven tools carry a `dashboard`
@@ -98,6 +98,17 @@ first". So on the Claude box:
   - Descriptions: removes the price, the trial, "call get_sample_audit first",
     "before suggesting an upgrade", "worth subscribing to" and "use it INSTEAD of
     refusing". `check_upgrade_status` is titled "Check subscription status".
+    With `WA_FREE_AUDITS=claude` on, four descriptions change (RELEASING.md,
+    "The same free audit in Claude's connector"): `run_audit` and
+    `get_ai_visibility` say "3 audits a month are free", `get_report` says what
+    an account with free audits can read (the report of an audit it ran), and
+    `get_sample_audit` says what a real audit has, in place of "Requires a Website Auditor subscription" and "needs a
+    subscription". No price, trial or instruction in them. The instructions'
+    billing paragraph says the same (and no price either). Their not-connected
+    clause says it too, and so do the answers a visitor with no connection
+    gets (and the sample audit's note, which a connected member reads too),
+    which state what they stated before: the `AUTH_REQUIRED` Pro's price and
+    trial, the sample audit's note the price, `check_upgrade_status` neither.
   - Descriptions also state facts instead of instructing the model. The portal's
     compliance step asks the submitter to confirm "no instructions about model
     behavior, other tools, or external instruction sources". So "relay that
@@ -248,7 +259,7 @@ the docs. It needs an account on a paid Claude plan.
 | | Icon | `icon.png` is 256×256. The submission page states no size; the MCPB docs recommend 512×512 with 256 as the minimum, so export a 512×512 from `logo.svg` |
 | | Slug (**permanent**) | `website-auditor` |
 | Use cases | Primary | (1) Check whether AI assistants name a business for the questions its customers ask. (2) Audit a site's security, performance, links and crawlability. (3) Compare AI visibility against competitors. (4) Track a site weekly and see what changed. (5) Turn findings into prioritised fixes, JSON-LD schema and a go-to-market plan. |
-| | Needed before connecting | A Website Auditor account, which signing in creates. Audits need a Pro subscription ($49/month, 7-day trial for eligible new customers). `get_sample_audit` works with no account. |
+| | Needed before connecting | A Website Auditor account, which signing in creates. 3 audits a month are free; weekly tracking of a site and more need a Pro subscription ($49/month, 7-day trial for eligible new customers). `get_sample_audit` works with no account. Submit this only once `WA_FREE_AUDITS=claude` is on (RELEASING.md): until then audits need a subscription on the live service. |
 | | Reads / writes | Both. `track_site` and `untrack_site` write tracking state; audits spend daily quota; `get_fix`, `confirm_facts` and `check_fix` record fix requests, the owner's confirmed facts and live checks. |
 | Company | Name / website / contact | Owner to fill. Website: https://website-auditor.io |
 | Authentication | Type | OAuth with dynamic client registration. **Flag that the server starts without authentication and individual tools prompt for it on demand** (lazy authentication). The portal offers this; its exact label is not in the docs. |
@@ -270,9 +281,14 @@ the docs. It needs an account on a paid Claude plan.
 > into prioritised fixes, ready-to-edit JSON-LD schema, a shareable report, or
 > a sequenced plan for getting recommended.
 >
-> Connect a Website Auditor account to audit real domains; audits need a Pro
+> Connect a Website Auditor account to audit real domains: 3 audits a month
+> are free, and weekly tracking of a site and more need a Pro
 > subscription. Without an account, ask for a sample audit to see a complete
 > report for example.com.
+
+*Note for the submitter, not part of the draft:* submit the last paragraph only
+once `WA_FREE_AUDITS=claude` is on; before it, write "audits need a Pro
+subscription", as this paragraph did.
 
 **Reviewer prompts:**
 

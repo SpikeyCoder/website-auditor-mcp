@@ -91,6 +91,17 @@ export async function refreshPriceIfStale(
 }
 
 /**
+ * The price and the trial as a first-time subscriber is told them, where a reply states both (never an `info`-style
+ * surface or the Claude connector's reviewed copy). One wording for the replies that state it: the server instructions'
+ * billing paragraph, the `AUTH_REQUIRED` of a visitor with no connection or no key, the PRO_REQUIRED fallback and
+ * noAuditYet. The tool descriptions' suffix (proSuffix) has its own, which reads "payment method required" and not
+ * "to start".
+ */
+export function trialTerms(): string {
+  return `${PRICE}; eligible new customers get a 7-day free trial — payment method required to start, no charge until the trial ends`;
+}
+
+/**
  * The plan sentence an `upsellStyle: "info"` surface may say, and all it may
  * say. OpenAI's app rules: "Plugins must not display subscription plans,
  * initiate new subscriptions, or promote upgrades", and "Do not advertise

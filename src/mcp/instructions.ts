@@ -53,8 +53,8 @@ const FREE_AUDITS_LEAD =
  * tests/mcp/instructionTriggers.test.ts pins the ordering and the proportion, so
  * billing can never precede or outweigh the trigger guidance again.
  */
-import { PRICE } from "../tools/upgrade.js";
-import { ALREADY_CONNECTED_OPENING, NOT_CONNECTED, CONNECTION_EXPIRED, CONNECTION_UNVERIFIED } from "../tools/context.js";
+import { trialTerms } from "../tools/upgrade.js";
+import { ALREADY_CONNECTED_OPENING, NOT_CONNECTED, CONNECTION_EXPIRED, CONNECTION_UNVERIFIED, freeAllowance } from "../tools/context.js";
 import type { ToolCopy, UpsellStyle } from "../config.js";
 
 export function buildInstructions(
@@ -135,16 +135,24 @@ export function buildInstructions(
   // these blocks were directive. Local "link" installs, outside both directories,
   // keep the directive copy.
   const describe = neutral || info;
-  const terms = neutral
-    ? ""
-    : ` (${PRICE}; eligible new customers get a 7-day free trial — payment method required to start, ` +
-      "no charge until the trial ends)";
+  const terms = neutral ? "" : ` (${trialTerms()})`;
+  // Where free audits exist (the hosted ChatGPT and Claude services: `freeAudits` under Mixed Auth) the paragraph
+  // says what a connected account has instead of "Auditing real domains needs a plan": the same allowance on both,
+  // and then, per surface, what the free audits leave out (ChatGPT) or what needs a subscription (Claude): see freeAllowance.
+  // A server without free audits keeps the sentence, which is true there. So does one that has the flag and no Mixed Auth,
+  // a misconfiguration (free audits run only over OAuth): the FREE AUDITS paragraph, keyed on the flag as it was, then
+  // says that run_audit's own answer decides.
+  const free = freeAudits && mixedAuth;
   const billing = mixedAuth
     ? (info
-      ? "Auditing real domains needs a Website Auditor plan on the connected account. Connecting an account " +
-        `and having a plan are separate: ${keyDelivery}, and plans are described at ${signupUrl}. `
-      : `Auditing real domains needs a Website Auditor subscription${terms}. Connecting an account and ` +
-        `subscribing are separate steps: ${keyDelivery}, and plans are described at ${signupUrl}. `) +
+      ? (free
+        ? `${freeAllowance(style)}. Connecting an account does not need a plan: `
+        : "Auditing real domains needs a Website Auditor plan on the connected account. Connecting an account and having a plan are separate: ") +
+        `${keyDelivery}, and plans are described at ${signupUrl}. `
+      : (free
+        ? `${freeAllowance(style, { neutral, proTerms: neutral ? undefined : trialTerms() })}. Connecting an account does not need a subscription: `
+        : `Auditing real domains needs a Website Auditor subscription${terms}. Connecting an account and subscribing are separate steps: `) +
+        `${keyDelivery}, and plans are described at ${signupUrl}. `) +
       "check_upgrade_status reports the connected account's own standing."
     : info
       ? `Auditing real domains needs a Website Auditor plan. Plans are described at ${signupUrl} — plans and ` +
@@ -162,16 +170,31 @@ export function buildInstructions(
   // not_connected, expired and unverified, with a catch-all for none. A first
   // connection is the decision point, so the plan is mentioned before the user
   // connects rather than discovered as a PRO_REQUIRED afterwards — under info
-  // style as "needs a plan, described here", never a price or a trial. But
+  // style as "needs a plan, described here", never a price or a trial. (Where
+  // free audits exist it leads with the allowance instead, and "needs a plan"
+  // survives only in the servers without them: see connectAnswer.) But
   // not_connected also reaches a member who already connected, in a chat that
   // sends no credential: the clause's second half gives them the note, priceless.
   const planAnswer = info
-    ? `say that audits need a Website Auditor plan and where plans are described (${signupUrl}) — ` +
+    // Where free audits exist, audits are not what a plan is needed for: the tool that was blocked is not in it.
+    // (A free account's own limit, details.reason free_audit_limit, is not a missing plan either: ChatGPT's FREE
+    // AUDITS paragraph does not carve it out as Claude's does, which was so before this and is left to a change of
+    // its own; the cap's message and offer.summary carry its facts, worded alike on both.)
+    ? `say that ${free ? "the tool is not in the account's current plan" : "audits need a Website Auditor plan"} and where plans are described (${signupUrl}) — ` +
       "no price, no trial, and no urging to subscribe"
     : `give the price, the trial and its prerequisites, and where plans are described (${signupUrl})`;
+  // What a first connection is told. Where free audits exist, the allowance leads, then what the surface already said.
+  // (On the Claude connector that still ends in the price and the trial, as before: the billing paragraph above states
+  // none because it is read at every handshake, while this is what is said at the first AUTH_REQUIRED, whose answer
+  // carries the terms by the owner's decision: README, the WA_TOOL_COPY row, "Paywall answers still state the terms".)
+  const connectAnswer = free
+    ? info
+      ? `state the allowance (${freeAllowance(style)}) and say where plans are described (${signupUrl}) — no price, no trial, and no urging to subscribe`
+      : `state the allowance (${freeAllowance(style, { neutral })}) and ${planAnswer}`
+    : planAnswer;
   const errorGuidance = mixedAuth
     ? `When a tool returns AUTH_REQUIRED with details.connection "${NOT_CONNECTED.connection}", the request ` +
-      `carried no connection: tell the user to connect when prompted, ${planAnswer}, and offer get_sample_audit ` +
+      `carried no connection: tell the user to connect when prompted, ${connectAnswer}, and offer get_sample_audit ` +
       "meanwhile. But if the user says they already connected, or this conversation already asked them to " +
       // Named by its opening (a constant the note is built from), so the rule
       // finds it whatever its remedies say. The note always ends the message.
@@ -362,7 +385,7 @@ export function buildInstructions(
     ...(freeAudits && neutral
       ? [
           FREE_AUDITS_LEAD +
-            "So the plan sentence above, and what those tools' descriptions say they require, do not settle whether an account can audit: run_audit's own answer says so. " +
+            "Whether an account can audit is settled by run_audit's own answer. " +
             "A PRO_REQUIRED whose details.reason is free_audit_limit, whatever its details.limit, is this account's own limit, " +
             "not a missing plan, so its message is the whole answer and the plan terms above do not apply to it; " +
             "with details.limit cadence it clears in a minute, and with details.limit monthly_cap at the date its message names, or the start of next month. " +
@@ -372,9 +395,8 @@ export function buildInstructions(
     ...(freeAudits && !neutral
       ? [
           FREE_AUDITS_LEAD +
-            "So the plan sentence above does not settle whether a connected account can audit a site the user asks " +
-            "about: run_audit's own answer says so, and a plan sentence alone is no reason to decline an audit the user " +
-            "asked for. A result may carry `next_steps`: what it found that another tool " +
+            "So whether a connected account can audit a site the user asks about is settled by run_audit's own answer, " +
+            "and not having a plan is no reason to decline an audit the user asked for. A result may carry `next_steps`: what it found that another tool " +
             "can act on, each run only when the user asks for it. When a tool returns PRO_REQUIRED, the answer above " +
             "applies unchanged.",
         ]
