@@ -1,7 +1,13 @@
-# The Claude connector (remote MCP in Anthropic's Connectors Directory)
+# The Claude connector (remote MCP; added as a custom connector, directory listing pending)
 
-**Status (2026-10-15): code ready in this branch. NOT deployed and NOT submitted.**
-Each step below that touches production or Anthropic waits for the owner's go.
+**Status (2026-11-30): the Claude box answers in production and people add the connector by
+hand, as a custom connector. The directory listing is not approved yet, so nothing links to a
+listing.** Checked that day, with the results under "Verify" below: the metadata fetch, a
+`run_audit` call with no token, `initialize` and `tools/list` with no token, and a plain GET.
+Not re-run: the boot log, adding the connector in Claude and calling every tool. The service's
+settings were read by name that day: `WA_AUTH_CHALLENGE=http`, `WA_TOOL_COPY=neutral`,
+`WA_FREE_AUDITS=claude` and `WA_LINK_CHANNEL=claude`. Any further change to production or to the listing waits
+for the owner's go.
 
 ## Why a connector, and why its own deployment
 
@@ -22,9 +28,9 @@ Claude gets **its own Cloud Run service**, built from the same image as the
 ChatGPT one (owner decision, 2026-10-15). There are three reasons the ChatGPT
 box can't simply be reused:
 
-| | ChatGPT box (`website-auditor-mcp`) | Claude box (proposed `website-auditor-mcp-claude`) |
+| | ChatGPT box (`website-auditor-mcp`) | Claude box (`website-auditor-mcp-claude`) |
 |---|---|---|
-| URL / `resource` | `https://mcp.website-auditor.io/mcp` | `https://claude-mcp.website-auditor.io/mcp` (proposed) |
+| URL / `resource` | `https://mcp.website-auditor.io/mcp` | `https://claude-mcp.website-auditor.io/mcp` |
 | Sign-in signal (`WA_AUTH_CHALLENGE`) | `result`: a 200 `AUTH_REQUIRED` carrying `_meta["mcp/www_authenticate"]` | `http`: a **401 + `WWW-Authenticate`** before the tool runs |
 | Paywall answers (`WA_UPSELL_STYLE`) | `info`: no price or trial (OpenAI rules) | `link`: the $49/month price, the trial and its terms |
 | Tool descriptions (`WA_TOOL_COPY`) | `full` (under `info`, already free of any price) | `neutral`: "Requires a Website Auditor subscription." (with free audits on, `run_audit` and `get_ai_visibility` say "3 audits a month are free" instead, `get_report` says what an account with free audits can read, and `get_sample_audit` says what a real audit has: RELEASING.md) |
@@ -40,8 +46,7 @@ existing env and so never adds it:
 gcloud run services update website-auditor-mcp --region us-central1 --update-env-vars WA_LINK_CHANNEL=chatgpt
 ```
 
-The Claude service is **not live yet** (owner, 2026-11-04). It takes
-`WA_LINK_CHANNEL=claude` in the env of its first deploy, below.
+The Claude service takes `WA_LINK_CHANNEL=claude` in the env of its first deploy, below.
 
 1. **Claude only signs in from a 401.** *"Claude starts sign-in only when the
    HTTP request itself fails with `401 Unauthorized`"*, and it ignores
@@ -69,7 +74,7 @@ first". So on the Claude box:
 - The PRO_REQUIRED answer itself still states the price and trial.
 - The instructions still tell the model to relay that answer.
 
-## What the code does (this branch)
+## What the code does
 
 - **`WA_AUTH_CHALLENGE=http`** (`src/http.ts`, `toolCalledBy`). These requests
   get a 401:
@@ -135,7 +140,7 @@ first". So on the Claude box:
 
 ## What already met Anthropic's requirements
 
-Checked against the live servers on 2026-10-15:
+Checked against the live servers on 2026-10-15 (historical):
 
 - **Client registration:** open DCR on `api.website-auditor.io/oauth/register`,
   which accepts any https redirect, or loopback http (`127.0.0.1` or
@@ -149,7 +154,7 @@ Checked against the live servers on 2026-10-15:
 - **Tools:** 20 of 20 have a `title` and all three hints.
 - **Listing:** the privacy policy at https://website-auditor.io/privacy.
 
-## Deploy runbook (NOT run — needs the owner's go)
+## Deploy runbook (the record of the first deploy: re-running its `--set-env-vars` step would replace the service's whole env)
 
 1. **DNS and certificate.** Map `claude-mcp.website-auditor.io` to the new
    service. Use Cloud Run domain mapping, set DNS-only in Cloudflare, as for
@@ -184,14 +189,12 @@ Checked against the live servers on 2026-10-15:
      --set-secrets "WA_OAUTH_INTROSPECTION_SECRET=<secret>:latest"
    ```
 
-   - **Introspection secret:** the ChatGPT box carries it as a plain env value.
-     For the new service, put the same value in Secret Manager, as above, rather
-     than typing it on a command line (gcloud writes command output to
+   - **Introspection secret:** keep it in Secret Manager, as above, rather than
+     typing it on a command line (gcloud writes command output to
      `~/.config/gcloud/logs`). The runtime service account needs
      `roles/secretmanager.secretAccessor` on that secret.
    - **Service settings:** match the ChatGPT service's memory, CPU, timeout,
-     concurrency and service account. `describe` the ChatGPT service for
-     settings only, never its env.
+     concurrency and service account.
    - **Install id:** `WA_INSTALL_ID` must be a fresh UUID; reusing the ChatGPT
      box's merges the two boxes in telemetry.
    - **Optional, not decided:** set `WA_UPGRADE_URL=…/admin_portal/?source=claude`
@@ -209,6 +212,14 @@ Checked against the live servers on 2026-10-15:
    # expect HTTP 401 and WWW-Authenticate: Bearer resource_metadata="…/oauth-protected-resource/mcp", …
    ```
 
+   Run 2026-11-30, through an HTTPS proxy: the metadata answered 200 with `resource` =
+   `https://claude-mcp.website-auditor.io/mcp`; a `run_audit` call with no token answered
+   `HTTP/2 401` with `www-authenticate: Bearer resource_metadata="https://claude-mcp.website-auditor.io/.well-known/oauth-protected-resource/mcp", scope="audit openid email", error="invalid_token", …`
+   and no `location` header; `initialize` and `tools/list` with no token answered 200, as lazy
+   authentication has it (the server asks for sign-in with a 401 at the first account-only tool call; whether Claude
+   shows its Connect button when the connector is added or at that first call is Claude's, and was not checked);
+   a plain `GET /mcp` answered 405 (the endpoint takes POST only).
+
    - The boot log must say `sign-in challenge: HTTP 401 (Claude)` and
      `tool copy neutral`.
    - Then add the URL in claude.ai under **Customize > Connectors > Add custom
@@ -221,7 +232,7 @@ Checked against the live servers on 2026-10-15:
 4. **Release process.** From then on, every hosted deploy is two commands; see
    RELEASING.md.
 
-### API-side decisions (website-auditor-api, separate from this PR)
+### API-side decisions (website-auditor-api, a separate repository)
 
 - **Trial at connect time.** The sign-in page offers the 7-day trial only to
   clients whose redirect host is in `OAUTH_TRIAL_OFFER_CLIENT_HOSTS`, which is
@@ -351,7 +362,7 @@ subscription", as this paragraph did.
      reviewer account's cached audits keep review runs fast.
 3. **The support contact and the company name** for the listing.
 
-## Plan for existing `.mcpb` users (plan only — nothing done)
+## Plan for existing `.mcpb` users
 
 **Facts:**
 
@@ -365,30 +376,37 @@ subscription", as this paragraph did.
 
 **Plan:**
 
-1. **Keep the `.mcpb` listing up** while the connector is new. There is nothing
-   to delist, and removing it would strand working installs. The GitHub release
-   `.mcpb` stays for manual installs and private distribution.
-2. **Once the connector is live, point users to it from places that update
-   without the bundle:**
-   - the README's Claude Desktop section;
+1. **Keep the `.mcpb` listing up until the extension is retired.** It cannot be
+   updated (RELEASING.md), and delisting it earlier would strand working installs
+   (see item 4). The GitHub release `.mcpb` stays for manual installs and private
+   distribution.
+2. **Point users to the connector from places that update without the
+   bundle:**
+   - the README's "Claude: add the connector" section;
    - the website's MCP or integrations page;
    - the `/admin_portal` API-key page;
-   - the listing URL `https://claude.ai/directory/connectors/website-auditor`,
-     which is permanent.
-3. **Reach stale installs through the API (later, optional).** For requests whose
-   `mcp_version` is an `.mcpb`-era build from Claude Desktop, the API could add
-   one line to auth and plan answers: "Website Auditor is now a Claude connector,
-   which updates itself: <listing URL>".
+   - the approved listing's address, once Anthropic approves it (until then
+     people add the connector by hand as a custom connector, and nothing links
+     to a listing).
+3. **Reach stale installs through the API (a separate repository, not this one).**
+   For requests whose `mcp_version` is an `.mcpb`-era build from Claude Desktop, the API can
+   answer with the custom-connector steps and the date the extension stops, from dates the
+   owner sets there, and the portal can show the same steps. Once a listing is approved the
+   same words can link it instead.
    - That is a change in website-auditor-api, measured against `mcp_events`
      before and after.
    - It never touches a successful audit's payload.
-4. **Measure, then decide on delisting.** Watch the `.mcpb` share of
+   - What the frozen extension cannot be told: `check_upgrade_status` still
+     reports the plan, and a copy with no key never calls the API.
+4. **Measure, then decide on delisting.** (The extension stops working on the
+   cutover date whatever is decided here; delisting is asking Anthropic to take
+   its directory page down.) Watch the `.mcpb` share of
    `mcp_events.client_name` / `server_version` for Claude Desktop against the
    connector's sessions.
    - When `.mcpb` sessions fall to a level the owner sets, ask Anthropic to
      delist the extension. mcp-review@anthropic.com is documented for delisting
      *connectors*; using it for an MCPB listing is an assumption.
    - Keep the GitHub `.mcpb` for self-hosters.
-5. **Update docs when the connector ships:** RELEASING.md's channel table already
-   records that step 6b is closed. The README's Claude Desktop instructions should
-   then lead with "Add the connector" and keep `.mcpb` and npx as alternatives.
+5. **Docs:** RELEASING.md's channel table records that step 6b is closed. The README's
+   install section leads with the connector steps; its local `npx` configuration stays for
+   other clients (and for Claude Desktop with an API key).
