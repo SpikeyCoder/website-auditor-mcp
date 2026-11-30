@@ -197,10 +197,7 @@ Checked against the live servers on 2026-10-15:
    - **Optional, not decided:** set `WA_UPGRADE_URL=…/admin_portal/?source=claude`
      to attribute sign-ups to this channel. Check first that the API stores an
      unknown `source`.
-3. **Firewall.** Anthropic calls from `160.79.104.0/21`, and so does discovery
-   against `api.website-auditor.io`. Confirm no Cloudflare or WAF rule challenges
-   that range on either host. Bot Fight Mode is already off.
-4. **Verify.** Check the endpoint, not the version number:
+3. **Verify.** Check the endpoint, not the version number:
 
    ```bash
    curl -s https://claude-mcp.website-auditor.io/.well-known/oauth-protected-resource/mcp
@@ -221,7 +218,7 @@ Checked against the live servers on 2026-10-15:
        completes after signing in.
      - Call every tool once. The portal's Test & launch step asks you to confirm
        this.
-5. **Release process.** From then on, every hosted deploy is two commands; see
+4. **Release process.** From then on, every hosted deploy is two commands; see
    RELEASING.md.
 
 ### API-side decisions (website-auditor-api, separate from this PR)
@@ -231,10 +228,6 @@ Checked against the live servers on 2026-10-15:
   empty today. Adding `claude.ai` makes the trial offer appear when Claude users
   connect. It is a repository variable plus an API deploy, so it is the owner's
   call.
-- **Token audience.** Tokens aren't bound to a `resource` (RFC 8707), so a token
-  issued through the ChatGPT box would also work on the Claude box. It is the
-  same account through the same authorization server, so this is acceptable for
-  now and noted only.
 - **Client growth.** DCR registers a client per fresh connection
   ([authentication](https://claude.com/docs/connectors/building/authentication)).
   That is fine at current volume. CIMD is the upgrade if `oauth_clients` grows
