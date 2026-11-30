@@ -53,9 +53,23 @@ const FREE_AUDITS_LEAD =
  * tests/mcp/instructionTriggers.test.ts pins the ordering and the proportion, so
  * billing can never precede or outweigh the trigger guidance again.
  */
+import { FREE_AUDIT_LIMIT_REASON } from "../api/errors.js";
 import { trialTerms } from "../tools/upgrade.js";
 import { ALREADY_CONNECTED_OPENING, NOT_CONNECTED, CONNECTION_EXPIRED, CONNECTION_UNVERIFIED, freeAllowance } from "../tools/context.js";
 import type { ToolCopy, UpsellStyle } from "../config.js";
+
+// What a free account's own limit is, which every copy states word for word (as FREE_AUDITS_LEAD): a PRO_REQUIRED
+// with details.reason free_audit_limit is not a missing plan, and the plan answer given for any other does not
+// apply to it. Its message states its own facts (tools/context.ts, freeAuditLimitMessage); this says that it is the
+// answer, and when each limit clears. Every FREE AUDITS paragraph ends with it: neutral copy's (the Claude connector),
+// and the other copies' (the ChatGPT app's, and a link-style install's: there the cap's message already carries the
+// Pro offer and its link, so "the whole answer" and the offer paragraph agree). The reason is the API's own constant,
+// so a rename cannot leave this describing a reason that is never sent.
+const FREE_AUDIT_LIMIT_ANSWER =
+  `A PRO_REQUIRED whose details.reason is ${FREE_AUDIT_LIMIT_REASON}, whatever its details.limit, is this account's own limit, ` +
+  "not a missing plan, so its message is the whole answer and the plan terms above do not apply to it; " +
+  "with details.limit cadence it clears in a minute, and with details.limit monthly_cap at the date its message names, or the start of next month. " +
+  "Any other PRO_REQUIRED is answered as above.";
 
 export function buildInstructions(
   signupUrl: string,
@@ -177,9 +191,9 @@ export function buildInstructions(
   // sends no credential: the clause's second half gives them the note, priceless.
   const planAnswer = info
     // Where free audits exist, audits are not what a plan is needed for: the tool that was blocked is not in it.
-    // (A free account's own limit, details.reason free_audit_limit, is not a missing plan either: ChatGPT's FREE
-    // AUDITS paragraph does not carve it out as Claude's does, which was so before this and is left to a change of
-    // its own; the cap's message and offer.summary carry its facts, worded alike on both.)
+    // (A free account's own limit, details.reason free_audit_limit, is not a missing plan either: the FREE AUDITS
+    // paragraph below carves it out, in the same words as the Claude connector's: FREE_AUDIT_LIMIT_ANSWER, at the
+    // top of this file. The cap's message and offer.summary carry its facts, worded alike on both.)
     ? `say that ${free ? "the tool is not in the account's current plan" : "audits need a Website Auditor plan"} and where plans are described (${signupUrl}) — ` +
       "no price, no trial, and no urging to subscribe"
     : `give the price, the trial and its prerequisites, and where plans are described (${signupUrl})`;
@@ -386,10 +400,7 @@ export function buildInstructions(
       ? [
           FREE_AUDITS_LEAD +
             "Whether an account can audit is settled by run_audit's own answer. " +
-            "A PRO_REQUIRED whose details.reason is free_audit_limit, whatever its details.limit, is this account's own limit, " +
-            "not a missing plan, so its message is the whole answer and the plan terms above do not apply to it; " +
-            "with details.limit cadence it clears in a minute, and with details.limit monthly_cap at the date its message names, or the start of next month. " +
-            "Any other PRO_REQUIRED is answered as above.",
+            FREE_AUDIT_LIMIT_ANSWER,
         ]
       : []),
     ...(freeAudits && !neutral
@@ -397,8 +408,8 @@ export function buildInstructions(
           FREE_AUDITS_LEAD +
             "So whether a connected account can audit a site the user asks about is settled by run_audit's own answer, " +
             "and not having a plan is no reason to decline an audit the user asked for. A result may carry `next_steps`: what it found that another tool " +
-            "can act on, each run only when the user asks for it. When a tool returns PRO_REQUIRED, the answer above " +
-            "applies unchanged.",
+            "can act on, each run only when the user asks for it. " +
+            FREE_AUDIT_LIMIT_ANSWER,
         ]
       : []),
   ].join("\n\n");

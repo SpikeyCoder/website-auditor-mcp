@@ -356,4 +356,48 @@ describe("the server instructions with the flag on", () => {
     expect(added).not.toMatch(/say them back|call run_audit rather than/i);
     expect(added).not.toMatch(/\$\s?\d|trial|upgrade|subscri|\bpro\b/i);
   });
+
+  // A free account at its own limit gets PRO_REQUIRED with details.reason free_audit_limit, and the clause above it says
+  // a PRO_REQUIRED means "the tool is not in the account's current plan": wrong for that account, whose tool IS
+  // available and whose limit clears. Claude's paragraph carved it out (freeAuditsClaude.test.ts); this one did not.
+  // Both now end with one sentence block, built from one constant, so they cannot drift.
+  it("say a free_audit_limit PRO_REQUIRED is the account's own limit, not a missing plan", () => {
+    const args = ["https://x/", "info", "http", true, "full"] as const;
+    const on = buildInstructions(...args, true);
+    const added = on.slice(on.indexOf("FREE AUDITS."));
+    expect(added).toContain("A PRO_REQUIRED whose details.reason is free_audit_limit, whatever its details.limit, is this account's own limit, not a missing plan");
+    expect(added).toContain("its message is the whole answer and the plan terms above do not apply to it");
+    expect(added).toContain("with details.limit cadence it clears in a minute, and with details.limit monthly_cap at the date its message names, or the start of next month");
+    expect(added.endsWith("Any other PRO_REQUIRED is answered as above.")).toBe(true);
+    // The sentence it replaces said the answer above applied to every PRO_REQUIRED.
+    expect(added).not.toContain("the answer above applies unchanged");
+    // Described, not directed, and no money words: the same checks as the paragraph's other sentences.
+    expect(added).not.toMatch(BANNED);
+    // Only in the paragraph, which exists only with the flag on.
+    expect(on.slice(0, on.indexOf("FREE AUDITS."))).not.toContain("free_audit_limit, whatever");
+    // And without the flag, on every copy and both auth shapes, none of them says it.
+    for (const [style, copy] of [["link", "neutral"], ["info", "full"], ["link", "full"]] as const) {
+      for (const mixed of [true, false]) {
+        expect(buildInstructions("https://x/", style, "http", mixed, copy), `${style}/${copy}/${mixed}`).not.toContain("free_audit_limit, whatever");
+      }
+    }
+  });
+  it("end with the very words the Claude connector's paragraph ends with: on its neutral copy, the ChatGPT app's and a link-style install's (mixed auth on)", () => {
+    // The sentence block, whole: the Claude copy is unchanged from what shipped (freeAuditsClaude.test.ts pins its
+    // parts), so a change to the shared constant has to change this too.
+    const SENTENCES = `A PRO_REQUIRED whose details.reason is ${FREE_AUDIT_LIMIT_REASON}, whatever its details.limit, is this account's own limit, ` +
+      "not a missing plan, so its message is the whole answer and the plan terms above do not apply to it; " +
+      "with details.limit cadence it clears in a minute, and with details.limit monthly_cap at the date its message names, or the start of next month. " +
+      "Any other PRO_REQUIRED is answered as above.";
+    // The paragraph is the last one (the flag appends it), and the sentence block is what it ends with.
+    const tail = (text: string) => {
+      const last = text.split("\n\n").at(-1)!;
+      expect(last.startsWith("FREE AUDITS.")).toBe(true);
+      return last.slice(last.indexOf(`A PRO_REQUIRED whose details.reason is ${FREE_AUDIT_LIMIT_REASON}`));
+    };
+    // The Claude connector (neutral copy), the ChatGPT app (info style), and a link-style install with the full copy.
+    for (const [style, copy] of [["link", "neutral"], ["info", "full"], ["link", "full"]] as const) {
+      expect(tail(buildInstructions("https://x/", style, "http", true, copy, true)), `${style}/${copy}`).toBe(SENTENCES);
+    }
+  });
 });
