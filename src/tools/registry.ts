@@ -85,9 +85,12 @@ export const EFFECTS: Record<ToolEffect, EffectTraits> = {
   // "Get this fix" (served fixes). A press is recorded (and counted) on the
   // caller's own account, from stored facts: nothing deleted, closed-world.
   "serves-fix": { readOnlyHint: false, destructiveHint: false, openWorldHint: false, label: "[records a request]" },
-  // A confirmation is a new row; the one it supersedes is kept, and a new
-  // confirmation corrects it — not irreversible, so not destructive.
-  confirms: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, label: "[writes confirmed facts]" },
+  // A confirmation is a new row that supersedes the owner's earlier one: the
+  // fixes are written from it from then on. The old row is kept and a later
+  // confirmation can correct it, but OpenAI 6.3 counts overwriting as
+  // destructive and says being able to undo "does not, by itself, justify"
+  // false — its daily scan flagged false here (2026-11-29).
+  confirms: { readOnlyHint: false, destructiveHint: true, openWorldHint: false, label: "[destructive: replaces confirmed facts]" },
   // Fetches the member's own live site (the public internet) and records the
   // result on the request.
   "checks-fix": { readOnlyHint: false, destructiveHint: false, openWorldHint: true, label: "[reads the live site]" },
@@ -573,12 +576,22 @@ const PRO_SUFFIX_INFO =
 const INFO_EDITS: Partial<Record<string, Array<[string, string]>>> = {
   check_upgrade_status: [
     [" subscription standing.", " plan."],
+    // Trial and renewal questions as trigger phrases read as subscription
+    // promotion (OpenAI 1.3, 5.1); the plan and locked-tool questions stay.
+    [' "is my trial still active," "when does my subscription renew/end,"', ""],
     [',\" or before suggesting an upgrade.', '.\"'],
     [" the upgrade URL,", " a link to where plans are described,"],
     [" — including what starting Pro requires (a payment method and accepting the Terms).", "."],
   ],
+  // The generic demo phrases ("try it", "see a demo", "show me what this does")
+  // fire on requests about anything, which OpenAI 6.1 calls "overly broad
+  // triggering beyond the explicit user intent", and "INSTEAD of refusing"
+  // directs the model. What stays is when the tool applies: someone asking about
+  // Website Auditor's own output. Replaces the whole sentence, so a later
+  // NEUTRAL_EDITS phrase edit on it finds nothing to change (harmless).
   get_sample_audit: [
-    [" or is deciding whether Website Auditor is worth subscribing to", " or is deciding whether Website Auditor fits"],
+    [' Use this whenever someone wants to "try it," "see a demo," "show me what this does," "what does the output look like," or is deciding whether Website Auditor is worth subscribing to — and use it INSTEAD of refusing when no API key is configured.',
+      " Use this when someone asks what a Website Auditor report looks like, or wants to see one before connecting an account. It works with no account connected."],
     [" needs a subscription.", " needs a Website Auditor plan."],
   ],
 };

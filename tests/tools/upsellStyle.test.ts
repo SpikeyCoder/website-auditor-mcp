@@ -17,6 +17,7 @@ import { loadConfig } from "../../src/config.js";
 import { upgradeLink, PRICE } from "../../src/tools/upgrade.js";
 import { fromApiError, gateProTool } from "../../src/tools/context.js";
 import { buildInstructions } from "../../src/mcp/instructions.js";
+import { ALL_TOOL_SPECS, descriptionFor } from "../../src/tools/registry.js";
 import { checkUpgradeStatus } from "../../src/tools/checkUpgradeStatus.js";
 import { WaApiError } from "../../src/api/errors.js";
 import { makeDeps, testConfig, fixedTier } from "../helpers.js";
@@ -129,22 +130,42 @@ describe("instructions under info style", () => {
     expect(infoText).not.toContain(PORTAL);
   });
 
-  it("keeps the trigger block before any mention of plans or money, in both styles", () => {
-    for (const [text, billing] of [
-      [infoText, /Website Auditor plan/],
-      [buildInstructions("https://x.example/?source=mcp", "link"), /\$\d+\/month/],
+  it("keeps what the tools are for before any mention of plans or money, in both styles", () => {
+    // The info style (the ChatGPT app) says what the tools are for instead of when
+    // to offer them unasked (OpenAI 6.1); the link style keeps the trigger block.
+    for (const [text, lead, billing] of [
+      [infoText, /WHAT IT IS FOR/, /Website Auditor plan/],
+      [buildInstructions("https://x.example/?source=mcp", "link"), /when to offer/i, /\$\d+\/month/],
     ] as const) {
-      const trigger = text.search(/when to offer/i);
+      const first = text.search(lead);
       const money = text.search(billing);
-      expect(trigger).toBeGreaterThanOrEqual(0);
-      expect(money).toBeGreaterThan(trigger);
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(money).toBeGreaterThan(first);
     }
+    expect(infoText).not.toMatch(/when to offer|without being asked/i);
   });
 
   it("default style is exactly the historical string (no drift for existing installs)", () => {
     const url = "https://api.website-auditor.io/admin_portal/?source=mcp";
     expect(buildInstructions(url)).toBe(buildInstructions(url, "link"));
     expect(buildInstructions(url)).toContain("Sign up ");
+  });
+});
+
+describe("tool descriptions under info style (the ChatGPT app)", () => {
+  // These rely on INFO_EDITS phrase matches, which are silent no-ops if the base
+  // description drifts; pin the outcome so a reword cannot bring back what
+  // OpenAI's scan held (broad demo triggers, trial and renewal triggers).
+  const spec = (n: string) => ALL_TOOL_SPECS.find((t) => t.name === n)!;
+  it("get_sample_audit: no generic demo triggers and no directive to use it instead of refusing", () => {
+    const d = descriptionFor(spec("get_sample_audit"), "info", "full");
+    expect(d).not.toMatch(/see a demo|show me what this does|try it|INSTEAD of refusing|subscri/i);
+    expect(d).toMatch(/what a Website Auditor report looks like/);
+  });
+  it("check_upgrade_status: no trial or renewal trigger phrases", () => {
+    const d = descriptionFor(spec("check_upgrade_status"), "info", "full");
+    expect(d).not.toMatch(/trial|renew|before suggesting an upgrade/i);
+    expect(d).toMatch(/which plan am I on/);
   });
 });
 

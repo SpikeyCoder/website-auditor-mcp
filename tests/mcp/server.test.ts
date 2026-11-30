@@ -69,8 +69,10 @@ describe("MCP server (end-to-end over in-memory transport)", () => {
     //   list_fixes, get_fix_facts — read what the service holds → read-only.
     //   get_fix — records the press ("Get this fix"): not read-only, nothing
     //     deleted, written from stored facts → closed-world.
-    //   confirm_facts — stores the owner's confirmation as a new row; a later
-    //     one supersedes it → not destructive, closed-world.
+    //   confirm_facts — stores the owner's confirmation as a new row that
+    //     supersedes the earlier one → destructive (OpenAI 6.3: overwriting is,
+    //     and an undo does not justify false; the portal flagged false
+    //     2026-11-29), closed-world.
     //   check_fix — fetches the member's live site and records what it found
     //     → not read-only, open-world.
     const { client } = await connect();
@@ -97,7 +99,7 @@ describe("MCP server (end-to-end over in-memory transport)", () => {
       list_fixes: read,
       get_fix_facts: read,
       get_fix: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-      confirm_facts: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      confirm_facts: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       check_fix: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     };
     expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(expected).sort());

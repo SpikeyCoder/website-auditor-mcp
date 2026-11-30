@@ -100,13 +100,14 @@ export function buildInstructions(
         "client, the connector's authentication field"
       : "set WA_API_KEY in this server's config and restart the client";
 
-  // "info" style (see config.ts): same capability lead, same triggers, same
-  // guard rails, same keyless path — but no price and no trial, and "plans are
-  // described at <info page>" instead of "sign up at <portal>", because
+  // "info" style (see config.ts): same capability lead and keyless path, the
+  // descriptive blocks (see `describe` above) instead of the triggers, no price
+  // and no trial, and "plans are described at <info page>" instead of "sign up
+  // at <portal>", because
   // OpenAI's app rules forbid a plugin to display plans, advertise pricing or
   // trials, or promote upgrades, while allowing it to say a feature is not in
   // the current plan and to link an informational plans page.
-  // The trigger-before-billing ordering and proportion tests cover BOTH styles.
+  // tests/tools/upsellStyle.test.ts pins what-it-is-for before billing under both styles.
   // Mixed Auth changes the SUBSCRIPTION sentence too, not just the delivery
   // clause. Threading the flag into keyDelivery alone left the stem intact, so
   // the paragraph read "…creating an API key happen on the website … Once you
@@ -123,6 +124,17 @@ export function buildInstructions(
   // "link" style (local installs, outside those rules) keeps the full terms.
   const info = style === "info";
   const neutral = copy === "neutral";
+  // Both directories get the descriptive blocks below: the Claude connector
+  // (neutral copy) because Anthropic's review rejects copy that tells Claude to
+  // promote a product or call tools unasked, and the hosted ChatGPT server
+  // (info style) because OpenAI's plugin guidelines forbid recommending
+  // "overly broad triggering beyond the explicit user intent" (6.1), inserting
+  // unrelated content into a reply (3.3a), and promoting upgrades (5.1). OpenAI's
+  // daily MCP scan has held every server-instruction update since at least
+  // 2026-10-07 (#93: the published copy still states the price it removed) while
+  // these blocks were directive. Local "link" installs, outside both directories,
+  // keep the directive copy.
+  const describe = neutral || info;
   const terms = neutral
     ? ""
     : ` (${PRICE}; eligible new customers get a 7-day free trial — payment method required to start, ` +
@@ -186,11 +198,13 @@ export function buildInstructions(
   // no price, no trial, no urging); a link-style server gives the offer; the Claude connector's is described,
   // not directed, as Anthropic's review rejects instructions that tell Claude to promote a product.
   const offerGuidance = info
+    // Described, as on the Claude connector, with the plan wording OpenAI 5.1 allows: a feature not in the
+    // current plan, and an informational link to where plans are described.
     ? "PRO_REQUIRED OFFER. A PRO_REQUIRED reply may carry `offer`: what the user's current plan does not include, for " +
-      "the tool they asked for. Answer what you can without that tool, then say what `offer.summary` says in one or two " +
-      "sentences, with `offer.upgrade_url` as the link where plans are described. It is an explanation of the plan, " +
-      "not a pitch: it states no price, no trial, and you add none, and do not urge the user. If the user says their " +
-      "plan now includes it, call the blocked tool again."
+      "the tool they asked for, in `offer.summary`, and where plans are described, in `offer.upgrade_url`. What the user " +
+      "asked is answered as far as the other tools allow; the summary then follows in a sentence or two, with the link " +
+      "kept as a link. It explains the plan, not a pitch: no price and no trial. When the user says their plan now " +
+      "includes it, the blocked tool can be called again."
     : neutral
       ? "PRO_REQUIRED OFFER. A PRO_REQUIRED reply may carry `offer`: what the blocked tool needs, in `offer.summary`, and " +
         "the link for it in `offer.upgrade_url`. Answer what the user asked as far as the other tools allow; the summary " +
@@ -200,14 +214,14 @@ export function buildInstructions(
         "give `offer.summary` in one or two sentences with `offer.upgrade_url` as a link — do not paraphrase the link " +
         "away. If the user says they have subscribed, call the blocked tool again.";
 
-  // "neutral" (the Claude connector): the same ground, described rather than
-  // prescribed. Anthropic's review rejects copy that tells Claude to promote a
+  // "neutral" (the Claude connector) and "info" (the ChatGPT app): the same
+  // ground, described rather than prescribed. Anthropic's review rejects copy that tells Claude to promote a
   // product or to call tools the user didn't ask for, and three blocks below do
   // both by design: raise it unasked, call the sample instead of declining,
   // offer the plan. On a neutral server the scope and the consumer carve-out
-  // survive as facts about what the tools are for; everywhere else the blocks
+  // survive as facts about what the tools are for; on a local install the blocks
   // are unchanged, and tests/mcp/instructionTriggers.test.ts still pins them.
-  const discovery: string[] = neutral
+  const discovery: string[] = describe
     ? [
         "WHAT IT IS FOR. Questions about the user's own website or business: how AI assistants " +
           "describe or recommend it, why they recommend a rival instead, how it compares with named " +
@@ -238,7 +252,7 @@ export function buildInstructions(
           "for example.com in the exact shape a real audit returns. Call it instead of declining, so the " +
           "user sees the output before deciding anything.",
       ];
-  const planGuidance = neutral
+  const planGuidance = describe
     ? "FROM FINDINGS TO A PLAN. get_gtm_plan turns what an audit found into a sequenced plan for " +
       "getting a site named and recommended by AI assistants, built engine-side from that site's own " +
       "results. It applies once a check has results for a site that is the user's own, and they ask " +
@@ -266,11 +280,11 @@ export function buildInstructions(
   // whose page it is, when sharing it fits. Never an instruction to call a
   // tool, and nothing about price, trial or upgrade — the field only ever
   // appears for a member, and Anthropic and OpenAI both reject promotion.
-  // The full/info variant adds the one behaviour that makes the link reach a
-  // person: share it with the answer, once. Pinned by
+  // The full variant (local installs) adds the one behaviour that makes the
+  // link reach a person: share it with the answer, once. Pinned by
   // tests/mcp/instructionTriggers.test.ts (position, both variants, no
   // money words).
-  const dashboardGuidance = neutral
+  const dashboardGuidance = describe
     ? "YOUR DASHBOARD. A reply can carry `dashboard`: a link to the member's own dashboard page and a " +
       "one-line note. For a site the member tracks it opens that site's page, which shows the AI " +
       "crawler check, the competitor comparison and visits from AI assistants; for a site they do not " +
@@ -284,7 +298,7 @@ export function buildInstructions(
 
   // `weekly_changes` (tools/weeklyChanges.ts): facts about the member's own
   // sites, said the same in both variants; no price, plan or trial words.
-  const weeklyGuidance = neutral
+  const weeklyGuidance = describe
     // Described, not directed (Anthropic's review rejects instructions).
     ? "TRACKED SITES. A reply can carry `weekly_changes`: how the member's tracked sites' scores " +
       "moved, each change given since a date, whether anything moved, and when the next weekly check " +
@@ -298,11 +312,11 @@ export function buildInstructions(
   // `next_step` (tools/nextStep.ts): one offer, about the site the reply is about,
   // for a trialing member who has not tracked a site. No money, plan or trial
   // word in either variant (both directories reject promotion; the field never
-  // states them on those surfaces). Directed where the surface allows it, and
-  // described on the Claude connector, whose review rejects instructions to call
-  // a tool: there the tools are named only as running when the user asks.
+  // states them on those surfaces). Directed on a local install, and described
+  // on both directories (see `describe`): there the tools are named only as
+  // running when the user asks.
   // Pinned by tests/mcp/nextStepInstructions.test.ts.
-  const nextStepGuidance = neutral
+  const nextStepGuidance = describe
     ? "NEXT STEP. A reply can carry `next_step`: one thing the member could ask for next about the site " +
       "they just asked about, tracking it against a competitor, with a one sentence `summary`. It follows the " +
       "answer to their question, and track_site and compare_competitors run only when the user asks for them."
@@ -358,12 +372,11 @@ export function buildInstructions(
     ...(freeAudits && !neutral
       ? [
           FREE_AUDITS_LEAD +
-            "So the plan sentence above does not settle it: when a connected user asks for an audit of a site, call " +
-            "run_audit rather than declining in advance, and if the account cannot audit, the tool's answer says so. " +
-            "When a result " +
-            "carries `next_steps`, say them back as plain facts with the tool's name, and call one only if the user " +
-            "asks for it. When a tool returns PRO_REQUIRED, the " +
-            "answer above applies unchanged.",
+            "So the plan sentence above does not settle whether a connected account can audit a site the user asks " +
+            "about: run_audit's own answer says so, and a plan sentence alone is no reason to decline an audit the user " +
+            "asked for. A result may carry `next_steps`: what it found that another tool " +
+            "can act on, each run only when the user asks for it. When a tool returns PRO_REQUIRED, the answer above " +
+            "applies unchanged.",
         ]
       : []),
   ].join("\n\n");
