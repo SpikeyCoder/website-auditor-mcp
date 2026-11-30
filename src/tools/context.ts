@@ -66,6 +66,11 @@ export interface ToolError {
   upgrade_url?: string;
   details?: unknown;
   /**
+   * A PRO_REQUIRED's offer, worded for the tool that was blocked (upgradeOffer.ts,
+   * added to the result where tool results are made: src/mcp/server.ts).
+   */
+  offer?: unknown;
+  /**
    * The Mixed Auth challenge, when this error is the one that should open a
    * login. TRANSPORT METADATA, not part of the error contract: toCallResult
    * lifts it into the result's `_meta["mcp/www_authenticate"]` and strips it
@@ -76,6 +81,14 @@ export interface ToolError {
 }
 
 export type ToolResult<T> = { ok: true; data: T } | { ok: false; error: ToolError };
+
+/**
+ * `details.reason` of a PRO_REQUIRED that gateProTool made: the account's verified plan does
+ * not include the tool. It is what tells that answer (which upgradeOffer.ts words for the tool
+ * that was blocked) from a PRO_REQUIRED the API itself sent (an Agency feature, a client site),
+ * whose words are the API's and whose tool is not "part of Pro".
+ */
+export const PLAN_REQUIRED_REASON = "plan_required";
 
 export function ok<T>(data: T): ToolResult<T> {
   return { ok: true, data };
@@ -235,9 +248,9 @@ function planNotIncludedMessage(config: WaConfig, site?: string): string {
 }
 
 /** The free audits an account gets a UTC month (website-auditor-api's FREE_MONTHLY_AUDITS): keep them in step. */
-const FREE_MONTHLY_AUDITS = 3;
+export const FREE_MONTHLY_AUDITS = 3;
 /** The audits a day Pro includes (the portal's Pro card says the same): keep them in step. */
-const PRO_DAILY_AUDITS = 10;
+export const PRO_DAILY_AUDITS = 10;
 
 function freeLimitKind(details: unknown): "cadence" | "daily_cap" | "monthly_cap" {
   const limit = (details as { limit?: unknown } | undefined)?.limit;
@@ -637,6 +650,10 @@ export async function gateKeyedTool(
  * answers for any key — see gateKeyedTool). Blocking client-side saves the
  * wasted round-trip the server would 403 anyway.
  *
+ * The PRO_REQUIRED it returns is the FALLBACK wording: where tool results are made (src/mcp/server.ts)
+ * withUpgradeOffer rewrites it for the tool that was blocked and adds `offer`, so this text is what a caller
+ * that runs a handler directly sees, not what a user reads.
+ *
  * Distinguishes a *verified* non-Pro tier (definitive "not subscribed" →
  * PRO_REQUIRED with the upgrade path) from an *unverified* one (the subscription
  * service was unreachable and we defaulted to free → SUBSCRIPTION_UNVERIFIED, a
@@ -677,14 +694,14 @@ export async function gateProTool(
   if (deps.config.upsellStyle === "info") {
     // The allowed form only (plansAreDescribedAt): this feature is not in the
     // account's current plan, and where plans are described.
-    return err("PRO_REQUIRED", planNotIncludedMessage(deps.config, site), { upgrade_url: upgradeUrl });
+    return err("PRO_REQUIRED", planNotIncludedMessage(deps.config, site), { upgrade_url: upgradeUrl, details: { reason: PLAN_REQUIRED_REASON } });
   }
   return err(
     "PRO_REQUIRED",
     `This tool requires an active Website Auditor subscription (${PRICE}; eligible new customers get a 7-day free trial — payment method required to start, no charge until the trial ends). ` +
       `Subscribe at ${upgradeUrl} to unlock audits, AI-visibility checks, monitoring, deltas, benchmarks and competitor comparison. ` +
       `In the meantime get_sample_audit works with no subscription and shows the exact output format.`,
-    { upgrade_url: upgradeUrl },
+    { upgrade_url: upgradeUrl, details: { reason: PLAN_REQUIRED_REASON } },
   );
 }
 

@@ -10,6 +10,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { EFFECTS, SERVED_TOOLS, descriptionFor, titleFor, type ToolSpec } from "../tools/registry.js";
 import { neutralShape } from "../tools/neutralSchemas.js";
 import { nextStepDirectoryField } from "../tools/outputSchemas.js";
+import { withUpgradeOffer } from "../tools/upgradeOffer.js";
 import { isDirectoryChannel } from "../config.js";
 import type { ToolResult } from "../tools/context.js";
 import type { ToolDeps } from "../tools/context.js";
@@ -283,7 +284,8 @@ export function createServer(deps: ToolDeps): McpServer {
         // A refresh that fails is the old price, never a failed tool call.
         if (deps.refreshPrice && spec.effect !== "local") await deps.refreshPrice().catch(() => undefined);
         const startedAt = Date.now();
-        const result = await handler(args ?? {}, deps);
+        // A PRO_REQUIRED is worded for this tool, with the member's own facts (tools/upgradeOffer.ts).
+        const result = await withUpgradeOffer(await handler(args ?? {}, deps), { tool: spec.name, args: args ?? {}, deps });
         // Fire-and-forget: emit() never throws, and telemetry is not awaited, so
         // a metrics failure cannot affect the tool response.
         safeEmit(deps.events, {

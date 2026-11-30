@@ -42,7 +42,9 @@ import type { AuditReport } from "../../src/api/types.js";
 
 const CHATGPT_INFO = "https://api.website-auditor.io/admin_portal/?source=chatgpt";
 /** Words a free result may never carry (OpenAI: no pricing, subscriptions, free trials, promotions, upgrades). */
-const BANNED = /\$\s?\d|\/month|\btrial|upgrade|subscri|\bpro\b|premium|discount|promo|\bfree\b|\bpay|\bbuy|\bprice|\bcost|checkout/i;
+// (Not `free`: the account's own allowance, how many free audits it has left, is a fact about its plan, which OpenAI's
+// guidelines let a plugin explain; "free trial" is still banned by `trial`.)
+const BANNED = /\$\s?\d|\/month|\btrial|upgrade|subscri|\bpro\b|premium|discount|promo|\bpay|\bbuy|\bprice|\bcost|checkout/i;
 
 function freeReport(): AuditReport {
   const base = reachableReport();
@@ -308,7 +310,8 @@ describe("check_upgrade_status for a free ChatGPT account", () => {
     expect(res.data.message).toContain("get_recommendations");
     expect(res.data.message).not.toMatch(/locked/);
     expect(res.data.message).toContain(CHATGPT_INFO);
-    expect(res.data.message).not.toMatch(BANNED);
+    // The words, not the link: the link says which tool it came from, and that tool is check_upgrade_status.
+    expect(res.data.message.replace(/https?:\S+/g, "")).not.toMatch(BANNED);
   });
 
   it("keeps the locked wording when the API does not mark the account, the flag is off, or the key was pasted", async () => {

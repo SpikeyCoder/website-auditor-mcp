@@ -62,7 +62,7 @@ export function clearNextStepCache(): void {
 /** One account's answer about one site: the API's no can be about the site (it is not the member's own). */
 const answerKey = (apiKey: string, host: string) => createHash("sha256").update(`${apiKey}\n${host}`).digest("hex");
 
-const HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+export const HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 /** A plain business name: letters, digits and the punctuation a name carries; the API applies the stricter rule first. */
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .,&'’-]{0,46}[\p{L}\p{N}.]$/u;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -77,7 +77,7 @@ function sayDay(date: unknown): string | null {
   return `${MONTHS[month - 1]} ${dayOfMonth}`;
 }
 
-function plainName(name: unknown): string | null {
+export function plainName(name: unknown): string | null {
   if (typeof name !== "string") return null;
   const trimmed = name.trim();
   if (!NAME_RE.test(trimmed) || /https?:|www\./i.test(trimmed)) return null;
