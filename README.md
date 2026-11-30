@@ -120,6 +120,28 @@ API key at
 then set it as `WA_API_KEY` below. There is no free API tier — a key only
 functions with an active subscription.
 
+**Claude: add the connector.** Claude needs no API key and no `npx`: Website Auditor is a
+remote connector, added by hand as a custom connector, and it uses your Website Auditor account
+(plans are described under Pricing above). Once added it works in Claude on the web, in the desktop app
+and on mobile.
+
+1. In Claude, go to Customize > Connectors, click + Add, then Add custom connector.
+2. Name it "Website Auditor" and paste this address: `https://claude-mcp.website-auditor.io/mcp`. Click Continue.
+3. Leave the sign-in settings as Claude suggests, click Add, then sign in with the same email you use for Website Auditor.
+4. Ask Claude "How visible is my site to AI assistants?" to check it works, then remove the old extension.
+
+Claude asks you to connect your Website Auditor account when it first needs it, which may be right
+after Add or at the question in step 4. No account yet? Signing in creates one.
+If you never installed the old Website Auditor extension, ignore the last part of step 4.
+
+On Claude's Free plan you can add only one custom connector. On Team and Enterprise plans an Owner adds it first under Organization settings > Connectors, then each member connects.
+
+If you installed the old extension, it can no longer be updated and is being retired: the date it stops, and these steps in more detail,
+are at [website-auditor.io/claude-connector](https://website-auditor.io/claude-connector).
+
+To run the server on your machine instead (Cursor, Codex, Claude Code, or Claude Desktop with an
+API key), configure it as below.
+
 **Claude Desktop** (`claude_desktop_config.json`), **Cursor**
 (`~/.cursor/mcp.json`), and most other clients use the same `mcpServers` shape:
 

@@ -12,7 +12,7 @@ days. Nothing warns you; the versions just quietly disagree.
 | MCP registry | `mcp-publisher publish` | the MCP registry / directory consumers |
 | `.mcpb` bundle | see below | direct/manual installs, GitHub release |
 | **Claude Desktop directory** (`.mcpb`) | **closed — the directory no longer accepts `.mcpb` submissions (see below)** | **Claude Desktop users who installed from the in-app directory, frozen at the last approved version** |
-| **Claude Connectors Directory** (remote) | **tools: deploy the Claude box (`website-auditor-mcp-claude`); listing text: a listing edit in claude.ai/directory/manage + review** | **Claude users on web, Desktop and mobile who added the connector** — see docs/CLAUDE-CONNECTOR.md (not yet live) |
+| **Claude connector** (remote; directory listing pending) | **tools: deploy the Claude box (`website-auditor-mcp-claude`); listing submission pending (claude.ai/directory/manage); once approved, listing text is a listing edit + review** | **Claude users on web, Desktop and mobile who added the connector** by hand as a custom connector (the listing is not yet approved) — see docs/CLAUDE-CONNECTOR.md |
 | **ChatGPT/Codex plugin directory** | **tools: the portal's daily scan of the hosted server (deploy it); skills and listing text: the portal's release ZIP → `npm run pack:codex` → portal upload + review** | **ChatGPT and Codex users who added the listed plugin** |
 
 **Codex has no directory of its own for MCP servers — don't go looking for
@@ -64,7 +64,7 @@ rather than assuming. The manual steps are kept for when something goes wrong.
 > gcloud run deploy website-auditor-mcp --source . --region us-central1
 > ```
 >
-> Once the Claude connector is live there are TWO hosted services from the same
+> With the Claude connector there are TWO hosted services from the same
 > source, and a hosted release deploys both: `website-auditor-mcp` (ChatGPT,
 > `WA_UPSELL_STYLE=info`) and `website-auditor-mcp-claude` (Claude,
 > `WA_AUTH_CHALLENGE=http`, `WA_TOOL_COPY=neutral`). Deploying one leaves the
@@ -90,8 +90,12 @@ rather than assuming. The manual steps are kept for when something goes wrong.
 >
 > `--update-env-vars` adds or changes only the named variable (`--set-env-vars`
 > would replace the whole env). The Claude service, `website-auditor-mcp-claude`,
-> is not live yet (owner, 2026-11-04); when it is created it takes
-> `WA_LINK_CHANNEL=claude` in its env (docs/CLAUDE-CONNECTOR.md).
+> is meant to carry `WA_LINK_CHANNEL=claude` in its env (docs/CLAUDE-CONNECTOR.md); to check, read
+> the variable names:
+>
+> ```
+> gcloud run services describe website-auditor-mcp-claude --region us-central1 --format='value(spec.template.spec.containers[0].env[].name)'
+> ```
 >
 > A version number cannot tell a stale revision from a current one (see
 > docs/SUBMISSION-TESTS.md). Check the endpoint, not the number.
@@ -347,6 +351,12 @@ against the same allowance). Turn on, once that release is on
 ```sh
 gcloud run services update website-auditor-mcp-claude --region us-central1 --update-env-vars WA_FREE_AUDITS=claude
 ```
+
+The flag takes effect only when the whole Claude shape is there (`src/config.ts`): `WA_LINK_CHANNEL=claude`,
+`WA_TOOL_COPY=neutral` and `WA_UPSELL_STYLE` link or unset. Without any one of them it is ignored without a
+word, and the service goes on saying that audits need a subscription. Check the endpoint, not the setting: the
+`initialize` reply's instructions carry the FREE AUDITS paragraph and "3 audits a month" when it took (the
+Verify curl in docs/CLAUDE-CONNECTOR.md, with `initialize` in place of the tool call).
 
 It adds no `next_steps` there; the server instructions gain one descriptive
 FREE AUDITS paragraph. With the flag on, what said an audit needs a plan says
