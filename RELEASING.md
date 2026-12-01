@@ -99,6 +99,18 @@ rather than assuming. The manual steps are kept for when something goes wrong.
 > existing env, so the second command is the same as the first with the
 > service name changed. Setup and checks: docs/CLAUDE-CONNECTOR.md.
 >
+> **After a hosted release, run `npm run check:hosted`** (add
+> `-- --expect <version>` for the version you just released). It asks
+> https://mcp.website-auditor.io and https://claude-mcp.website-auditor.io the
+> three read-only questions a client asks first (`/health`, `initialize`,
+> `tools/list`; it calls no tool) and says whether they agree: same version,
+> the same tool names, and each answering as this server. Exit 0 they agree, 1
+> they disagree (one is behind), 2 a service does not answer as this server
+> (unreachable, or another app's code is live), or the command line is wrong
+> (the output says which). It cannot tell two builds of one
+> version number apart, and the two services' instructions differ by design, so
+> those are not compared.
+>
 > Measured 2026-09-07, after PR #76 merged to main: `curl
 > https://mcp.website-auditor.io/health` returned `{"ok":true,"version":"1.0.22"}`
 > and its `tools/list` carried no `engine_status` — i.e. the live build predated

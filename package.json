@@ -51,6 +51,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "release": "bash scripts/release.sh",
+    "check:hosted": "node scripts/check-hosted.mjs",
     "pack:codex": "bash scripts/pack-codex-plugin.sh"
   },
   "dependencies": {
