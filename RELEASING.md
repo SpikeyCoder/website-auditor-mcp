@@ -58,11 +58,38 @@ rather than assuming. The manual steps are kept for when something goes wrong.
 
 > **The hosted server is NOT in this list, and `npm run release` does not touch
 > it.** `src/http.ts` runs on Cloud Run as `website-auditor-mcp`, mapped to
-> mcp.website-auditor.io, and it is deployed by hand:
+> mcp.website-auditor.io, and it is deployed by hand, from this repository's
+> checkout:
 >
 > ```
-> gcloud run deploy website-auditor-mcp --source . --region us-central1
+> grep -q '"name": "website-auditor-mcp"' package.json && gcloud run deploy website-auditor-mcp --source . --region us-central1
 > ```
+>
+> **`--source .` deploys whatever folder you are in, and `gcloud run deploy`
+> keeps the service's env.** Run from another repository's folder (the sibling
+> API's, say), it replaces this service with that repository's app: the deploy
+> finishes normally and the tools answer 404. The `grep` passes only in a folder
+> whose package.json names this package, and stops the command in any other
+> (it deploys nothing, and prints nothing, or grep's error where there is no
+> package.json). Then read the endpoint, not the deploy's own success:
+> `curl https://mcp.website-auditor.io/health` answers `{"ok":true,"version":…}`
+> when this server is what runs (the Claude service answers the same at
+> `https://claude-mcp.website-auditor.io/health`). Anything
+> else means the wrong code is live: send traffic back to the last good revision
+> at once, and name it from the list:
+>
+> ```
+> gcloud run revisions list --service website-auditor-mcp --region us-central1
+> gcloud run services update-traffic website-auditor-mcp --region us-central1 --to-revisions <last good revision>=100
+> ```
+>
+> A rollback pins the service to that revision, so a later deploy gets no
+> traffic until you send it some. Do that with `update-traffic --to-latest` only once the newest revision is
+> the right one: it sends everything to the newest revision, wrong or not. A
+> wrong newest revision cannot be directly deleted; deploy a correct one from
+> this folder first, then delete it. The Claude service is the same: the
+> command with `website-auditor-mcp-claude` for the service name, guard
+> included, and the same rollback with that name.
 >
 > With the Claude connector there are TWO hosted services from the same
 > source, and a hosted release deploys both: `website-auditor-mcp` (ChatGPT,

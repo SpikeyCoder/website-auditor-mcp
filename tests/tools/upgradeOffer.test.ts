@@ -18,7 +18,7 @@
  * copy) gets the same specificity as plain fact, with no trial, price, charge
  * date or call to action.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { makeDeps } from "../helpers.js";
 import { err, ok, PLAN_REQUIRED_REASON, type ToolResult } from "../../src/tools/context.js";
 import { FREE_AUDIT_LIMIT_REASON } from "../../src/api/errors.js";
@@ -34,6 +34,12 @@ const FACTS = {
   free_audits_reset: null,
 };
 const NO_FACTS = { site: null, competitor: null, trial_eligible: true, trial_charge_date: "2026-12-07", free_audits_left: null, free_audits_reset: null };
+
+// The monthly cap's reset is only said while it is ahead (validMonthlyReset reads the clock), and these tests name the
+// reset of this November's count, 2026-12-01: pinned, they do not fail the day after it. Each test pins it again, because
+// one of them (the timeout test) restores the real clock when it ends. Date only, as freeMonthlyCap.test.ts does.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-22T12:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
 
 const PORTAL = "https://api.website-auditor.io/admin_portal/";
 const INFO: Partial<WaConfig> = { upsellStyle: "info", upsellInfoUrl: "https://website-auditor.io" };

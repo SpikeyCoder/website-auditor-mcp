@@ -163,8 +163,11 @@ Checked against the live servers on 2026-10-15 (historical):
      free universal certificate if the record were ever proxied.
 2. **Deploy (first creation only).** Same source, new service. `--set-env-vars`
    replaces a service's whole env, so later releases use plain `gcloud run
-   deploy website-auditor-mcp-claude --source . --region us-central1`, which
-   keeps it. The command below is the **complete** env. Compared with the
+   deploy website-auditor-mcp-claude --source . --region us-central1` (no
+   `--set-env-vars`), which keeps it. Run either from this repository's
+   checkout: `--source .` deploys whatever folder it is run in, so each starts
+   with a check that package.json names this package (RELEASING.md says why).
+   The command below is the **complete** env. Compared with the
    ChatGPT box's eight variables (names checked 2026-10-15, before
    `WA_LINK_CHANNEL` was added to it):
    - **The same:** `WA_OAUTH_ISSUER`, `WA_OAUTH_SCOPES` and
@@ -183,7 +186,7 @@ Checked against the live servers on 2026-10-15 (historical):
      - `WA_APPS_CHALLENGE_TOKEN`, OpenAI's domain verification.
 
    ```bash
-   gcloud run deploy website-auditor-mcp-claude --source . --region us-central1 \
+   grep -q '"name": "website-auditor-mcp"' package.json && gcloud run deploy website-auditor-mcp-claude --source . --region us-central1 \
      --allow-unauthenticated --max-instances 20 --cpu-boost \
      --set-env-vars "WA_AUTH_CHALLENGE=http,WA_TOOL_COPY=neutral,WA_LINK_CHANNEL=claude,WA_INSTALL_ID=<new uuid>,WA_OAUTH_ISSUER=https://api.website-auditor.io,WA_OAUTH_RESOURCE_URL=https://claude-mcp.website-auditor.io/mcp,WA_OAUTH_SCOPES=audit openid email" \
      --set-secrets "WA_OAUTH_INTROSPECTION_SECRET=<secret>:latest"
@@ -229,8 +232,8 @@ Checked against the live servers on 2026-10-15 (historical):
        completes after signing in.
      - Call every tool once. The portal's Test & launch step asks you to confirm
        this.
-4. **Release process.** From then on, every hosted deploy is two commands; see
-   RELEASING.md.
+4. **Release process.** From then on, every hosted deploy is two commands, each
+   guarded and checked as RELEASING.md says.
 
 ### API-side decisions (website-auditor-api, a separate repository)
 
