@@ -8,7 +8,11 @@
  * tool that was blocked, with the member's own facts, and carries them as `offer`:
  *
  *   { feature, site, competitor, trial_eligible, trial_charge_date,
- *     free_audits_left, free_audits_reset, upgrade_url, summary }
+ *     free_audits_left, free_audits_reset, preview, upgrade_url, summary }
+ *
+ * `preview` is what the latest audit found, as counts (OfferPreview): said once, before the terms, where
+ * the terms are said and the tool's words can use it (the tracking tools, the plan, the comparison), and
+ * null elsewhere. It is not handed over where it is not said, as the trial is not on a directory surface.
  *
  * WHAT IS MADE AN OFFER ABOUT. Two PRO_REQUIRED answers, and only these: the one gateProTool
  * makes for a verified plan without the tool (details.reason PLAN_REQUIRED_REASON), and a
@@ -67,6 +71,17 @@ const FEATURE_OF: Readonly<Record<string, OfferFeature>> = {
   confirm_facts: "fixes",
 };
 
+/**
+ * What the member's latest audit found, as counts: of `answers` AI answers, `named_you` named their business and
+ * `named_rival` left it out and named the competitor (null when none is named). `audit_date` is the audit's day.
+ */
+export interface OfferPreview {
+  audit_date: string;
+  answers: number;
+  named_you: number;
+  named_rival: number | null;
+}
+
 /** The facts, as this server will say them: each already checked. */
 export interface OfferFacts {
   site: string | null;
@@ -75,6 +90,7 @@ export interface OfferFacts {
   trial_charge_date: string | null;
   free_audits_left: number | null;
   free_audits_reset: string | null;
+  preview: OfferPreview | null;
 }
 
 export interface UpgradeOffer extends OfferFacts {
@@ -85,6 +101,7 @@ export interface UpgradeOffer extends OfferFacts {
 
 const NO_FACTS: OfferFacts = {
   site: null, competitor: null, trial_eligible: null, trial_charge_date: null, free_audits_left: null, free_audits_reset: null,
+  preview: null,
 };
 
 // A day, or an instant (the cap's own `resets_at`): its UTC day is the date.
@@ -107,6 +124,40 @@ export function sayDate(date: unknown): string | null {
   return day ? `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}, ${day.slice(0, 4)}` : null;
 }
 
+/** The fewest answers a count is put to, and the most one can be: the API's rule, checked here again. */
+const PREVIEW_MIN_ANSWERS = 3;
+const PREVIEW_MAX_ANSWERS = 1000;
+/**
+ * An audit older than this is not "your last audit" any more. The API's own limit is 90 days to the millisecond; this reads
+ * a whole day, so it allows one more, and only turns away what the API would not have sent.
+ */
+const PREVIEW_MAX_AGE_DAYS = 91;
+const DAY_MS = 86_400_000;
+
+const isCount = (v: unknown, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
+
+/**
+ * The preview, or null when any of it does not hold together: a real day that is not still to come and not more than
+ * 91 days back, at least three answers, the member's count within them, and a competitor's count within the answers that left the member out
+ * (that one alone may be null, and then no competitor is counted).
+ */
+function readPreview(raw: unknown): OfferPreview | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const p = raw as Record<string, unknown>;
+  const date = typeof p.audit_date === "string" ? dayOf(p.audit_date) : null;
+  if (!date) return null;
+  const ageDays = (Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(date)) / DAY_MS;
+  if (ageDays < 0 || ageDays > PREVIEW_MAX_AGE_DAYS) return null;
+  const { answers, named_you: you, named_rival: rival } = p;
+  if (!isCount(answers, PREVIEW_MAX_ANSWERS) || answers < PREVIEW_MIN_ANSWERS || !isCount(you, answers)) return null;
+  return {
+    audit_date: date,
+    answers,
+    named_you: you,
+    named_rival: isCount(rival, answers - you) ? rival : null,
+  };
+}
+
 /** What the API said, each field checked: one that does not hold is null, never repaired. */
 function readFacts(raw: unknown): OfferFacts {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NO_FACTS;
@@ -116,13 +167,16 @@ function readFacts(raw: unknown): OfferFacts {
   const left = f.free_audits_left;
   const reset = typeof f.free_audits_reset === "string" && sayDate(f.free_audits_reset) ? f.free_audits_reset : null;
   const charge = typeof f.trial_charge_date === "string" && sayDate(f.trial_charge_date) ? f.trial_charge_date : null;
+  const site = typeof f.site === "string" && HOST_RE.test(f.site) && f.site.length <= 253 ? f.site.toLowerCase() : null;
   return {
-    site: typeof f.site === "string" && HOST_RE.test(f.site) && f.site.length <= 253 ? f.site.toLowerCase() : null,
+    site,
     competitor: plainName(f.competitor),
     trial_eligible: typeof f.trial_eligible === "boolean" ? f.trial_eligible : null,
     trial_charge_date: charge,
     free_audits_left: typeof left === "number" && Number.isInteger(left) && left >= 0 && left <= FREE_MONTHLY_AUDITS ? left : null,
     free_audits_reset: reset,
+    // A count of an audit is said of a site: with none known, nothing says whose audit it was.
+    preview: site ? readPreview(f.preview) : null,
   };
 }
 
@@ -188,6 +242,38 @@ function wording(feature: OfferFeature, site: string, competitor: string | null)
   }
 }
 
+/** "7 of 12", "none of the 12", "all 12": how many of the audit's answers, as a phrase for "named in ...". */
+function ofAnswers(count: number, answers: number): string {
+  if (count === 0) return `none of the ${answers}`;
+  if (count === answers) return `all ${answers}`;
+  return `${count} of ${answers}`;
+}
+
+/**
+ * One sentence of what the member's latest audit found, beside what was blocked: the tracking tools, the plan and the
+ * comparison, and no other tool's. "" when there is none to say (no preview, or none that the tool's words can use).
+ * Only counts, the day and the competitor's name (already filtered by plainName) go into it, never a line of an answer.
+ */
+function previewSentence(feature: OfferFeature, site: string, facts: OfferFacts): string {
+  const p = facts.preview;
+  if (!p) return "";
+  const when = sayDate(p.audit_date);
+  if (!when) return "";
+  const lead = `In your last audit (${when}),`;
+  switch (feature) {
+    case "tracking":
+      return ` ${lead} ${site} was named in ${ofAnswers(p.named_you, p.answers)} AI answers.`;
+    case "gtm_plan":
+      return ` ${lead} ${site} was named in ${ofAnswers(p.named_you, p.answers)} AI answers; the plan is built from that audit.`;
+    case "comparison":
+      return facts.competitor && p.named_rival !== null && p.named_rival > 0
+        ? ` ${lead} ${p.named_rival} of ${p.answers} AI answers named ${facts.competitor} and not ${site}.`
+        : "";
+    default:
+      return "";
+  }
+}
+
 function freeAuditsSentence(left: number | null, tool: string): string {
   if (tool === "run_audit" || left === null || left < 1) return "";
   return ` You still have ${left} free ${left === 1 ? "audit" : "audits"} this month.`;
@@ -207,10 +293,11 @@ function planSummary(opts: {
   const { lead, action } = wording(feature, site, facts.competitor);
   const allowance = freeAuditsSentence(facts.free_audits_left, tool);
   if (!promote) return `${lead} is not included in this account's current Website Auditor plan.${allowance}`;
+  const found = previewSentence(feature, site, facts);
   const terms = eligible
     ? `Start a 7-day free trial here (card needed, no charge until ${sayDate(facts.trial_charge_date)}) and I'll ${action}.`
     : `Pro is ${priceSentence()}, billed from today. Subscribe here and I'll ${action}.`;
-  return `${lead} is part of Pro. ${terms}${allowance}`;
+  return `${lead} is part of Pro.${found} ${terms}${allowance}`;
 }
 
 function capSummary(opts: { facts: OfferFacts; promote: boolean; eligible: boolean }): string {
@@ -253,7 +340,8 @@ export async function withUpgradeOffer(
   // that site's, not this one's, so no competitor is named for it. `offer` itself stays the audit's facts.
   // (Compared as siteHostname reads both, as the API's own spelling of a host may differ from this one's.)
   const auditSite = siteHostname(facts.site ?? undefined);
-  const spoken: OfferFacts = asked && auditSite && asked !== auditSite ? { ...facts, site: asked, competitor: null } : facts;
+  // The preview is that audit's too: it is not said about another site.
+  const spoken: OfferFacts = asked && auditSite && asked !== auditSite ? { ...facts, site: asked, competitor: null, preview: null } : facts;
   // The refusal is the authority on its own cap: the engine said the audits are used, and on which day they
   // come back, so the API's separate count and day (read from the audit log) yield to it.
   const resetsAt = cap ? validMonthlyReset(details?.resets_at) ?? null : null;
@@ -281,6 +369,8 @@ export async function withUpgradeOffer(
     // On a cap, none are left and the day is the refusal's.
     free_audits_left: cap ? 0 : facts.free_audits_left,
     free_audits_reset: cap ? resetDay ?? facts.free_audits_reset : facts.free_audits_reset,
+    // Only what the words said: a directory-listed surface, a cap and a tool with no sentence for it carry none.
+    preview: !cap && promote && previewSentence(feature, spoken.site ?? "your site", spoken) !== "" ? spoken.preview : null,
     upgrade_url: upgradeUrl,
     summary,
   };
