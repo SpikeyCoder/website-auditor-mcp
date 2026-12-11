@@ -177,17 +177,42 @@ rather than assuming. The manual steps are kept for when something goes wrong.
    OTP prompt together take far longer than five minutes. Log in *immediately
    before* this step, not before step 1.
 
-   `scripts/release.sh` does this for you. With the `gh` CLI logged in, it
-   mints each registry token from that login (handing the GitHub token to
-   `mcp-publisher login github` through `MCP_GITHUB_TOKEN`, not the command
-   line), with no prompt, right before every publish attempt. Before npm, it
-   also checks that the `gh` account owns the registry namespace (the registry
-   issues a token to any account, and only refuses the wrong one at publish,
-   after npm), and mints once so an outage stops the release while nothing has
-   shipped. Without `gh`, it needs a terminal for the GitHub device flow; with
+   `scripts/release.sh` does this for you. It mints each registry token from a
+   GitHub token, with no prompt, right before every publish attempt, handing
+   it to `mcp-publisher login github` through `MCP_GITHUB_TOKEN`, not the
+   command line. The GitHub token is the first of `MCP_GITHUB_TOKEN`,
+   `GH_TOKEN`, `GITHUB_TOKEN` (from the environment) and the `gh` CLI's login
+   (`gh auth token`). Before npm, it checks that the account the token belongs
+   to owns the registry namespace (the registry issues a token to any account,
+   and only refuses the wrong one at publish, after npm), and mints once so an
+   outage stops the release while nothing has shipped. A token GitHub refuses
+   (a mistyped or revoked `GH_TOKEN`) stops it there too, saying which source
+   the token came from.
+
+   **The registry only takes a personal access token** (`ghp_…` or
+   `github_pat_…`). A browser `gh auth login` stores an OAuth token (`gho_…`),
+   which the registry answers with 401 "This type of token is not accepted"
+   (1.0.33). The script recognises such a token by its prefix and, from a
+   terminal, logs in by the GitHub device flow before each registry attempt
+   instead; without a terminal it stops before npm. To release with no
+   prompt, give it a fine-grained personal access token owned by
+   `SpikeyCoder`, as 1.0.33 was released with:
+
+   ```
+   GH_TOKEN=github_pat_… npm run release
+   ```
+
+   With no GitHub token at all it needs a terminal for the device flow; with
    neither, it stops before npm. An earlier version demanded 300s of remaining life up front, which no
    token can ever have, and every release aborted on a message telling you to
    refresh a token that was already as fresh as tokens get.
+
+   **Dependencies must match the lockfile.** Before anything is checked,
+   the script compares `node_modules` with `package-lock.json` (through npm's
+   own record, `node_modules/.package-lock.json`) and runs `npm ci` if they
+   differ, in a `--dry-run` too: that publishes nothing, but does reinstall
+   `node_modules`. 1.0.33's run followed a `git pull` that moved zod from 3 to 4;
+   `node_modules` still held zod 3, and the typecheck failed on its types.
 
    **npm must serve the version before the registry is asked.** The registry
    validates a publish against npm, and right after `npm publish` npm may not

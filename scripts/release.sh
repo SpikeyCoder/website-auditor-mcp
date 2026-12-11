@@ -72,6 +72,20 @@ git fetch origin --quiet
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "local main differs from origin/main. Push or pull first."
 ok "in sync with origin/main"
 
+# node_modules must hold what the lockfile says, or the checks below verify
+# other code than the release ships. 1.0.33 (2026-12-11): a pull brought a zod
+# 3 -> 4 upgrade, node_modules still held zod 3, and the typecheck failed on
+# zod 3's types. It is reinstalled here rather than stopping: npm ci installs
+# exactly the lockfile, and the release runs npm ci again when it packs, so
+# stopping would only ask for a command the script can run itself.
+if DEPS_WHY=$(release_deps_current); then
+  ok "node_modules matches package-lock.json"
+else
+  echo "   ! dependencies are out of date (${DEPS_WHY}); running npm ci"
+  npm ci >/dev/null || die "dependencies are out of date and 'npm ci' failed (see above). Run 'npm ci', then '${RERUN}'. Nothing was published by this run."
+  ok "dependencies reinstalled from package-lock.json (npm ci)"
+fi
+
 # Seven strings have to agree; tests/manifests.test.ts is the authority. A bump
 # once left the manifests behind at 1.0.7 while the code said otherwise.
 npx vitest run tests/manifests.test.ts >/dev/null 2>&1 \
@@ -175,32 +189,65 @@ command -v mcp-publisher >/dev/null 2>&1 \
   || die "mcp-publisher is not installed. Without it the registry step cannot run, and publishing to npm alone is exactly the failure this script exists to prevent."
 ok "mcp-publisher present"
 
-# REGISTRY CREDENTIALS COME FROM THE gh LOGIN when there is one (1.0.25,
-# 2026-09-26). The registry issues tokens that live 300s, so a token minted at
-# the start is dead by the end, and every retry used to mean another GitHub
-# device-flow prompt. With gh logged in, release_mint_token mints a fresh one
-# from it, with no prompt, right before each publish attempt.
+# REGISTRY CREDENTIALS COME FROM A GITHUB TOKEN when there is one the registry
+# takes (1.0.25, 2026-09-26; 1.0.33, 2026-12-11). The registry issues tokens
+# that live 300s, so a token minted at the start is dead by the end, and every
+# retry used to mean another GitHub device-flow prompt. release_mint_token
+# mints a fresh one, with no prompt, right before each publish attempt, from
+# MCP_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN or the gh login, in that order. The
+# registry only takes a personal access token (ghp_…, github_pat_…): the gho_…
+# OAuth token a browser `gh auth login` stores is refused, so it is caught
+# here, by its prefix, while nothing has shipped.
+NS_OWNER=$(node -p "(require('./package.json').mcpName || '').split('/')[0].replace(/^io\.github\./, '')")
+TOKEN_INFO=$(release_token_info)
+TOKEN_SRC=${TOKEN_INFO%%|*}
+TOKEN_KIND=${TOKEN_INFO#*|}
+case "$TOKEN_SRC" in
+  "the gh login") TOKEN_FROM="the gh login (gh auth token)" ;;
+  *) TOKEN_FROM="${TOKEN_SRC} in the environment" ;;
+esac
 GH_MINT=0
-if command -v gh >/dev/null 2>&1 && gh auth token >/dev/null 2>&1; then
-  GH_MINT=1
+if [ "$TOKEN_KIND" != none ]; then
+  case "$TOKEN_KIND" in
+    refused:*)
+      [ -t 0 ] \
+        || die "the GitHub token from ${TOKEN_FROM} is a ${TOKEN_KIND#refused:}… token, and the MCP registry only accepts a personal access token (ghp_… or github_pat_…), so the registry step would fail after npm. Set GH_TOKEN to a fine-grained personal access token owned by ${NS_OWNER} (RELEASING.md), or run 'npm run release' from a terminal to log in by the GitHub device flow. Nothing was published by this run." ;;
+  esac
+  command -v gh >/dev/null 2>&1 \
+    || die "the gh CLI is needed to check which GitHub account the token from ${TOKEN_FROM} belongs to. Install gh, or unset the token to log in by the GitHub device flow. Nothing was published by this run."
   # The registry issues a token to ANY GitHub account, for io.github.<login>/*;
-  # whether that covers this server's namespace is only checked by the publish,
-  # after npm. So check the account here, against mcpName.
-  NS_OWNER=$(node -p "(require('./package.json').mcpName || '').split('/')[0].replace(/^io\.github\./, '')")
-  GH_LOGIN=$(gh api user --jq .login 2>/dev/null || true)
-  [ -n "$GH_LOGIN" ] \
-    || die "could not read which GitHub account gh is logged in as ('gh api user'). Check 'gh auth status'. Nothing was published by this run."
+  # whether that covers this server's namespace is only checked by the
+  # publish, after npm. So check the account here, against mcpName, asking
+  # GitHub with the very token found. GitHub's API takes a token the registry
+  # refuses, so a gho_ login is checked too, before the device flow.
+  LOGIN_RC=0
+  GH_LOGIN=$(release_token_login) || LOGIN_RC=$?
+  case "$LOGIN_RC" in
+    0) ;;
+    3) die "GitHub refused the token from ${TOKEN_FROM} (Bad credentials): it is mistyped, expired or revoked. Fix or unset it (check 'gh auth status'). Nothing was published by this run." ;;
+    *) die "could not read which GitHub account the token from ${TOKEN_FROM} belongs to ('gh api user' failed). Check 'gh auth status' and the network. Nothing was published by this run." ;;
+  esac
+  case "$TOKEN_SRC" in
+    "the gh login") SWITCH="Run 'gh auth switch' to ${NS_OWNER}'s login, or set GH_TOKEN to a token of ${NS_OWNER}'s" ;;
+    *) SWITCH="Set ${TOKEN_SRC} to a token of ${NS_OWNER}'s, or unset it" ;;
+  esac
   [ "$(printf '%s' "$GH_LOGIN" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$NS_OWNER" | tr '[:upper:]' '[:lower:]')" ] \
-    || die "gh is logged in as ${GH_LOGIN}, but the registry namespace io.github.${NS_OWNER} belongs to ${NS_OWNER}, so the registry would refuse the publish after npm had shipped. Run 'gh auth switch' (or unset GH_TOKEN / GITHUB_TOKEN). Nothing was published by this run."
-  # And mint once, which needs no prompt now: an outage or a token the
-  # registry will not exchange fails here, while nothing has shipped.
-  release_mint_token \
-    || die "the MCP registry would not issue a token for the gh login (${GH_LOGIN}). Nothing was published by this run."
-  ok "registry tokens are minted from the gh login (${GH_LOGIN}, owner of io.github.${NS_OWNER})"
+    || die "the GitHub token from ${TOKEN_FROM} belongs to ${GH_LOGIN}, but the registry namespace io.github.${NS_OWNER} belongs to ${NS_OWNER}, so the registry would refuse the publish after npm had shipped. ${SWITCH}. Nothing was published by this run."
+  case "$TOKEN_KIND" in
+    refused:*)
+      ok "the GitHub token from ${TOKEN_FROM} (${GH_LOGIN}) is a ${TOKEN_KIND#refused:}… token, which the registry does not accept: each registry attempt logs in by the GitHub device flow instead. Log in there as ${GH_LOGIN}" ;;
+    *)
+      GH_MINT=1
+      # And mint once, which needs no prompt now: an outage or a token the
+      # registry will not exchange fails here, while nothing has shipped.
+      release_mint_token \
+        || die "the MCP registry would not issue a token for ${GH_LOGIN} from ${TOKEN_FROM}. Nothing was published by this run."
+      ok "registry tokens are minted from ${TOKEN_FROM} (${GH_LOGIN}, owner of io.github.${NS_OWNER})" ;;
+  esac
 fi
 
 if [ "$GH_MINT" = 0 ]; then
-# Without gh, each registry attempt mints its token by the GitHub device flow
+# Without a token the registry takes, each registry attempt mints its token by the GitHub device flow
 # (release_mint_token), which needs a terminal and nothing on disk. The saved
 # token is only read to word the line below; it used to be required, though
 # nothing used it, which blocked runs that would have succeeded.
@@ -281,11 +328,11 @@ if [ -t 0 ]; then
       ok "no readable saved registry token — one is minted (GitHub device flow) before each registry attempt" ;;
   esac
 else
-  # No TTY: `mcp-publisher login github` cannot run, and there is no gh login
-  # to mint from, so the registry step could never get a token: release-lib's
+  # No TTY: `mcp-publisher login github` cannot run, and there is no GitHub
+  # token to mint from, so the registry step could never get a token: release-lib's
   # release_mint_token refuses this case. Stop while nothing has shipped,
   # whatever the token on disk says (it lives 300s; a release outlasts it).
-  die "no gh login and no terminal, so no registry token can be minted for the registry step. Run 'gh auth login' so tokens are minted without a prompt, or run 'npm run release' from a terminal you can type into. Nothing was published by this run." 
+  die "no GitHub token (MCP_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN or a gh login) and no terminal, so no registry token can be minted for the registry step. Set GH_TOKEN to a fine-grained personal access token owned by ${NS_OWNER} (RELEASING.md), or run 'npm run release' from a terminal you can type into. Nothing was published by this run."
 fi
 fi   # GH_MINT = 0
 else
