@@ -18,7 +18,7 @@
  * NEUTRAL_EDITS, so the full copy stays the single source and a reworded field
  * fails the test that every phrase still matches (tests/http/claudeConnector).
  */
-import { ZodType, type ZodRawShape } from "zod";
+import { globalRegistry, ZodType, type ZodRawShape } from "zod";
 
 export const NEUTRAL_SCHEMA_EDITS: Array<[string, string]> = [
   // business_name (get_ai_visibility, run_audit): when to pass it, as what passing it does.
@@ -59,36 +59,38 @@ const cache = new WeakMap<ZodType, ZodType>();
 
 /**
  * A copy of the schema whose descriptions, at every depth, are the neutral
- * ones. Zod v3 keeps a schema's description and its children in `_def`, so the
- * copy is the same class built from a copied `_def`: children are walked
- * wherever they sit (a direct child, a list or Map of them, an object's lazy
- * `shape`, a z.lazy `getter`),
- * and every other part of `_def` is shared as is.
+ * ones. Zod 4 keeps a schema's children in its definition (`_zod.def`) and its
+ * description in the global registry, keyed by the schema instance. So the
+ * copy is the schema cloned from a copied definition, whose children are
+ * walked wherever they sit (a direct child, a list of them, an object's
+ * `shape`, a z.lazy `getter`), with every other part shared as is; and the
+ * copy is registered with the original's metadata, its description made
+ * neutral. A clone from a new definition inherits no metadata, so a schema
+ * with no description of its own stays without one.
  */
 export function neutralSchema<T extends ZodType>(schema: T): T {
   const seen = cache.get(schema);
   if (seen) return seen as T;
-  const def: Record<string, unknown> = { ...(schema as unknown as { _def: Record<string, unknown> })._def };
-  if (typeof def.description === "string") def.description = neutralText(def.description);
+  const def: Record<string, unknown> = { ...(schema._zod.def as unknown as Record<string, unknown>) };
   for (const [key, value] of Object.entries(def)) {
     if (value instanceof ZodType) def[key] = neutralSchema(value);
     else if (Array.isArray(value) && value.some((v) => v instanceof ZodType)) {
       def[key] = value.map((v) => (v instanceof ZodType ? neutralSchema(v) : v));
-    } else if (value instanceof Map && [...value.values()].some((v) => v instanceof ZodType)) {
-      // A discriminated union's optionsMap, which validation reads.
-      def[key] = new Map([...value].map(([k, v]) => [k, v instanceof ZodType ? neutralSchema(v) : v]));
-    } else if (key === "shape" && typeof value === "function") {
-      const shape = (value as () => ZodRawShape)();
-      const copied = neutralShape(shape);
-      def[key] = () => copied;
+    } else if (key === "shape" && value && typeof value === "object") {
+      def[key] = neutralShape(value as ZodRawShape);
     } else if (key === "getter" && typeof value === "function") {
       // z.lazy: resolved on first use, like the original, and then neutral.
       const getter = value as () => ZodType;
       def[key] = () => neutralSchema(getter());
     }
   }
-  const Ctor = schema.constructor as new (d: unknown) => T;
-  const copy = new Ctor(def);
+  const copy = schema.clone(def as never) as T;
+  const meta = globalRegistry.get(schema);
+  if (meta) {
+    // An id names one schema in the registry, which refuses it twice: the copy is a second schema.
+    const { id: _id, ...rest } = meta;
+    globalRegistry.add(copy, typeof rest.description === "string" ? { ...rest, description: neutralText(rest.description) } : rest);
+  }
   cache.set(schema, copy);
   return copy;
 }
@@ -99,7 +101,9 @@ const shapeCache = new WeakMap<ZodRawShape, ZodRawShape>();
 export function neutralShape(shape: ZodRawShape): ZodRawShape {
   const seen = shapeCache.get(shape);
   if (seen) return seen;
-  const copy = Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, neutralSchema(v)])) as ZodRawShape;
+  const copy = Object.fromEntries(
+    Object.entries(shape).map(([k, v]) => [k, v instanceof ZodType ? neutralSchema(v) : v]),
+  ) as ZodRawShape;
   shapeCache.set(shape, copy);
   return copy;
 }

@@ -499,27 +499,25 @@ describe("neutral tool copy (WA_TOOL_COPY=neutral)", () => {
       z.object({ k: z.literal("b"), m: z.number() }),
     ]));
     const union = neutralSchema(z.union([leaf(), z.number()]));
+    // Zod 4: a schema's description is read from the global registry (`.description`), its children from `_zod.def`.
     const descOf = (s: unknown): string[] => {
       const out: string[] = [];
       const walk = (x: any) => {
-        if (!x || typeof x !== "object") return;
-        if (x._def) {
-          if (typeof x._def.description === "string") out.push(x._def.description);
-          for (const v of Object.values(x._def)) {
-            if (v instanceof Map) [...v.values()].forEach(walk);
-            else if (Array.isArray(v)) v.forEach(walk);
-            else if (typeof v === "function" && (x._def.shape === v)) Object.values((v as () => object)()).forEach(walk);
-            else if (typeof v === "function" && x._def.getter === v) walk((v as () => unknown)());
-            else walk(v);
-          }
+        if (!(x instanceof z.ZodType)) return;
+        if (typeof x.description === "string") out.push(x.description);
+        const def = x._zod.def as Record<string, unknown>;
+        for (const [k, v] of Object.entries(def)) {
+          if (Array.isArray(v)) v.forEach(walk);
+          else if (k === "shape" && v && typeof v === "object") Object.values(v).forEach(walk);
+          else if (k === "getter" && typeof v === "function") walk((v as () => unknown)());
+          else walk(v);
         }
       };
       walk(s);
       return out;
     };
-    for (const s of [lazy, du, union]) {
-      for (const d of descOf(s)) expect(d).not.toMatch(/Relay it/);
-    }
+    // Each reaches its leaf, so a walk that found nothing cannot pass for one that found only neutral text.
+    for (const s of [lazy, du, union]) expect(descOf(s)).toEqual(["A note."]);
     expect(lazy.safeParse({ n: "x" }).success).toBe(true);
     expect(du.safeParse({ k: "a", n: "x" }).success).toBe(true);
     expect(du.safeParse({ k: "b", n: "x" }).success).toBe(false);
