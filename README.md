@@ -1,6 +1,6 @@
 # Website Auditor MCP
 
-An [MCP](https://modelcontextprotocol.io) server for **[website-auditor.io](https://website-auditor.io)** —
+An [MCP](https://modelcontextprotocol.io) server for **[website-auditor.io](https://website-auditor.io)**[^site] —
 AI-visibility (GEO) and site-audit tools you can call from any MCP client
 (Claude Desktop, Claude Code, Cursor, Codex, and other agents).
 
@@ -348,3 +348,5 @@ Auditor API. The audit engine and the API behind it are separate products, not
 covered here, and running real audits still needs a Website Auditor account.
 
 Learn more at **[website-auditor.io](https://website-auditor.io)**.
+
+[^site]: Report links this server returns open on [website-auditor.io](https://website-auditor.io), where you can also run an audit in a browser.
