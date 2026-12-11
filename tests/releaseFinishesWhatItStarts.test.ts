@@ -22,7 +22,11 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(__dirname, "..");
 const LIB = join(ROOT, "scripts", "release-lib.sh");
 const SCRIPT = join(ROOT, "scripts", "release.sh");
-const GH_TOKEN = "gho_stubbedTokenValue123";
+// A personal access token, the kind the registry exchanges; gh's own
+// browser login stores an OAuth one (OAUTH_TOKEN), which it refuses.
+const GH_TOKEN = "ghp_stubbedTokenValue123";
+const OAUTH_TOKEN = "gho_stubbedOauthValue456";
+const ENV_PAT = "github_pat_stubbedEnvValue789";
 
 let dir: string;
 let log: string;
@@ -41,9 +45,18 @@ if [ "$c" -le ${n} ]; then ${failBody}; fi
 ${okBody}`);
 }
 
-function run(snippet: string, env: Record<string, string> = {}) {
+/** As run(), under script(1), which gives the snippet a terminal. */
+function runTty(snippet: string, env: Record<string, string> = {}) {
+  return run(snippet, env, true);
+}
+
+function run(snippet: string, env: Record<string, string> = {}, tty = false) {
   rmSync(log, { force: true });
-  const r = spawnSync("bash", ["-c", `set -euo pipefail; source "${LIB}"; ${snippet}`], {
+  const cmd = `set -euo pipefail; source "${LIB}"; ${snippet}`;
+  const [bin, argv] = !tty ? ["bash", ["-c", cmd]]
+    : process.platform === "darwin" ? ["script", ["-q", "/dev/null", "bash", "-c", cmd]]
+    : ["script", ["-qec", `bash -c '${cmd.replace(/'/g, `'\\''`)}'`, "/dev/null"]];
+  const r = spawnSync(bin, argv as string[], {
     env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, HOME: dir, RELEASE_BACKOFF_SCALE: "0", LOG_FILE: log, ...env },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"], // no TTY, as under CI or an agent
@@ -63,7 +76,12 @@ beforeEach(() => {
 
 // Logs "env-token" when MCP_GITHUB_TOKEN carries the gh token, so a test can
 // see how it arrived; argv is logged by stub() itself.
-const PUBLISHER_OK = `[ "\${MCP_GITHUB_TOKEN:-}" = "${GH_TOKEN}" ] && echo "env-token" >> "\$LOG_FILE"; exit 0`;
+const PUBLISHER_OK = `case "\${MCP_GITHUB_TOKEN:-}" in
+  "${GH_TOKEN}") echo "env-token" >> "\$LOG_FILE" ;;
+  "${ENV_PAT}") echo "env-pat" >> "\$LOG_FILE" ;;
+  "") echo "no-token" >> "\$LOG_FILE" ;;
+  *) echo "other-token" >> "\$LOG_FILE" ;;
+esac; exit 0`;
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("the registry token comes from the gh login, every time it is needed", () => {
@@ -98,8 +116,120 @@ describe("the registry token comes from the gh login, every time it is needed", 
     stub("gh", "exit 1");
     const r = run("release_mint_token");
     expect(r.status).not.toBe(0);
-    expect(r.out).toContain("no gh login");
+    expect(r.out).toContain("no GitHub token to mint a registry token from");
     expect(r.calls.filter((c) => c.startsWith("mcp-publisher"))).toEqual([]);
+  });
+});
+
+describe("a token the registry refuses is caught by its prefix, and one the user supplies wins (1.0.33)", () => {
+  // 1.0.33 (2026-12-11): a browser gh login's gho_ token was sent and the
+  // registry answered 401 "This type of token is not accepted".
+  beforeEach(() => stub("gh", `[ "$1 $2" = "auth token" ] && echo "${OAUTH_TOKEN}"`));
+
+  it("with only an OAuth (gho_) gh login and no terminal, sends nothing, cannot be retried, and names the fix", () => {
+    const r = run("release_mint_token || echo \"rc=$?\"");
+    expect(r.out).toContain("rc=2");
+    expect(r.out).toContain("gho_… token");
+    expect(r.out).toContain("GH_TOKEN");
+    expect(r.out).not.toContain(OAUTH_TOKEN);
+    expect(r.calls.filter((c) => c.startsWith("mcp-publisher"))).toEqual([]);
+  });
+
+  it("with only an OAuth (gho_) gh login and a terminal, falls back to the device flow, without the token", () => {
+    const r = runTty("release_mint_token", { MCP_GITHUB_TOKEN: "" });
+    expect(r.status, r.out).toBe(0);
+    expect(r.calls).toEqual(["gh auth token", "mcp-publisher login github", "no-token"]);
+    expect(r.out).toContain("device flow");
+    expect(r.out).not.toContain(OAUTH_TOKEN);
+  });
+
+  it("an OAuth token in MCP_GITHUB_TOKEN takes the fallback too, and is not handed to the device flow", () => {
+    const r = runTty("release_mint_token", { MCP_GITHUB_TOKEN: OAUTH_TOKEN });
+    expect(r.status, r.out).toBe(0);
+    expect(r.calls).toEqual(["mcp-publisher login github", "no-token"]);
+    expect(r.out).toContain("MCP_GITHUB_TOKEN");
+    expect(r.out).not.toContain(OAUTH_TOKEN);
+  });
+
+  it("uses a personal access token in GH_TOKEN, without asking gh for its login's token", () => {
+    const r = run("release_mint_token", { GH_TOKEN: ENV_PAT });
+    expect(r.status, r.out).toBe(0);
+    expect(r.calls).toEqual(["mcp-publisher login github", "env-pat"]);
+    expect(r.out).not.toContain(ENV_PAT);
+  });
+
+  it("MCP_GITHUB_TOKEN wins over GH_TOKEN, and GH_TOKEN over GITHUB_TOKEN", () => {
+    expect(run("release_token_info", { MCP_GITHUB_TOKEN: ENV_PAT, GH_TOKEN: OAUTH_TOKEN }).out.trim()).toBe("MCP_GITHUB_TOKEN|pat");
+    expect(run("release_token_info", { GH_TOKEN: OAUTH_TOKEN, GITHUB_TOKEN: ENV_PAT }).out.trim()).toBe("GH_TOKEN|refused:gho_");
+    expect(run("release_token_info", { GITHUB_TOKEN: ENV_PAT }).out.trim()).toBe("GITHUB_TOKEN|pat");
+    expect(run("release_token_info").out.trim()).toBe("the gh login|refused:gho_");
+    stub("gh", "exit 1");
+    expect(run("release_token_info").out.trim()).toBe("none|none");
+  });
+
+  it("knows a token by its prefix alone", () => {
+    const kind = (t: string) => run(`release_token_kind '${t}'`).out.trim();
+    expect(kind("ghp_x")).toBe("pat");
+    expect(kind("github_pat_x")).toBe("pat");
+    for (const p of ["gho_", "ghu_", "ghs_", "ghr_"]) expect(kind(`${p}x`)).toBe(`refused:${p}`);
+    expect(kind("0123456789abcdef")).toBe("other");
+    expect(kind("")).toBe("none");
+  });
+
+  it("asks GitHub whose token it is with that token, and never takes an error body for a login", () => {
+    stub("gh", `[ "$1 $2" = "api user" ] && { [ "\$GH_TOKEN" = "${ENV_PAT}" ] && echo SpikeyCoder || echo wrong-token; }; exit 0`);
+    expect(run("release_token_login", { GH_TOKEN: ENV_PAT }).out.trim()).toBe("SpikeyCoder");
+    expect(run("release_token_login", { MCP_GITHUB_TOKEN: ENV_PAT, GH_TOKEN: GH_TOKEN }).out.trim()).toBe("SpikeyCoder");
+    stub("gh", `echo '{"message":"Bad credentials","status":"401"}'; echo "gh: Bad credentials (HTTP 401)" >&2; exit 1`);
+    const bad = run("release_token_login || echo \"rc=$?\"", { GH_TOKEN: ENV_PAT });
+    expect(bad.out.trim()).toBe("rc=3");
+    stub("gh", `echo "error connecting to api.github.com" >&2; exit 1`);
+    expect(run("release_token_login || echo \"rc=$?\"", { GH_TOKEN: ENV_PAT }).out.trim()).toBe("rc=1");
+    stub("gh", `echo '{ "message": "x" }'; exit 0`);
+    expect(run("release_token_login || echo \"rc=$?\"", { GH_TOKEN: ENV_PAT }).out.trim()).toBe("rc=1");
+  });
+});
+
+describe("node_modules must hold what package-lock.json says (1.0.33)", () => {
+  // 1.0.33 (2026-12-11): a pull brought zod 3 -> 4; node_modules still held
+  // zod 3, and the release's typecheck failed on zod 3's types.
+  function deps(lock: object | null, installed: object | null) {
+    const cwd = join(dir, "proj");
+    rmSync(cwd, { recursive: true, force: true });
+    spawnSync("mkdir", ["-p", join(cwd, "node_modules")]);
+    if (lock) writeFileSync(join(cwd, "package-lock.json"), JSON.stringify(lock));
+    if (installed) writeFileSync(join(cwd, "node_modules", ".package-lock.json"), JSON.stringify(installed));
+    return run(`cd "${cwd}" && { release_deps_current && echo current || echo stale; }`, { PATH: `${process.env.PATH}` });
+  }
+  const pkgs = (p: Record<string, object>) => ({ packages: { "": { name: "x" }, ...p } });
+
+  it("agrees when every installed package is the version locked", () => {
+    const p = { "node_modules/zod": { version: "4.1.0" } };
+    expect(deps(pkgs(p), pkgs(p)).out).toContain("current");
+  });
+
+  it("catches an installed package older than the lockfile, naming it", () => {
+    const r = deps(pkgs({ "node_modules/zod": { version: "4.1.0" } }), pkgs({ "node_modules/zod": { version: "3.25.0" } }));
+    expect(r.out).toContain("stale");
+    expect(r.out).toContain("zod is 3.25.0 in node_modules but 4.1.0 in package-lock.json");
+  });
+
+  it("catches a locked package that is not installed, and no install at all", () => {
+    const lock = pkgs({ "node_modules/zod": { version: "4.1.0" }, "node_modules/new-dep": { version: "1.0.0" } });
+    expect(deps(lock, pkgs({ "node_modules/zod": { version: "4.1.0" } })).out).toContain("new-dep 1.0.0 is in package-lock.json but not installed");
+    expect(deps(lock, null).out).toContain("stale");
+  });
+
+  it("catches a package installed but no longer locked", () => {
+    const r = deps(pkgs({}), pkgs({ "node_modules/old-dep": { version: "1.0.0" } }));
+    expect(r.out).toContain("old-dep is installed but not in package-lock.json");
+  });
+
+  it("does not count an optional, devOptional or peer package for another platform as missing", () => {
+    for (const flag of ["optional", "devOptional", "peer"]) {
+      const lock = pkgs({ "node_modules/@esbuild/linux-x64": { version: "0.25.0", [flag]: true } });
+      expect(deps(lock, pkgs({})).out, flag).toContain("current");
+    }
   });
 });
 
@@ -226,7 +356,9 @@ describe("release.sh, run", { timeout: 30_000 }, () => {
                 whoamiFails?: boolean; noPublisher?: boolean; fromScripts?: boolean;
                 codeSincePublished?: boolean; dry?: boolean; tty?: boolean;
                 npmLate?: number; changedSincePublished?: string; gitHead?: "none" | "fails";
-                packFails?: boolean; restoreFails?: boolean; emptyBundle?: boolean };
+                packFails?: boolean; restoreFails?: boolean; emptyBundle?: boolean;
+                ghToken?: string; env?: Record<string, string>; apiUser401?: boolean;
+                staleDeps?: boolean; npmCiFails?: boolean };
 
   function release(o: Opts = {}) {
     const ghLogin = o.ghLogin === undefined ? "SpikeyCoder" : o.ghLogin;
@@ -238,7 +370,8 @@ describe("release.sh, run", { timeout: 30_000 }, () => {
     for (const d of [repo, origin, state, log, join(dir, ".config")]) rmSync(d, { recursive: true, force: true });
     sh(`mkdir -p "${repo}/scripts" "${state}" && cp "${join(ROOT, "package.json")}" "${repo}/" && cp "${SCRIPT}" "${LIB}" "${repo}/scripts/"`);
     const g = "git -c user.email=t@t -c user.name=t";
-    sh(`mkdir -p src && echo "export const a = 1;" > src/a.ts && echo '{}' > manifest.json && echo '{}' > package-lock.json && echo '{}' > tsconfig.json && echo readme > README.md && echo licence > LICENSE && echo png > icon.png && echo "tests/" > .mcpbignore && git init -q -b main . && ${g} add -A && ${g} commit -qm init && git init -q --bare "${origin}" && git remote add origin "${origin}" && git push -q origin main`, repo);
+    const lock = o.staleDeps ? JSON.stringify({ packages: { "": {}, "node_modules/zod": { version: "4.1.0" } } }) : "{}";
+    sh(`mkdir -p src && echo "export const a = 1;" > src/a.ts && echo '{}' > manifest.json && echo '${lock}' > package-lock.json && echo '{}' > tsconfig.json && echo readme > README.md && echo licence > LICENSE && echo png > icon.png && echo "tests/" > .mcpbignore && git init -q -b main . && ${g} add -A && ${g} commit -qm init && git init -q --bare "${origin}" && git remote add origin "${origin}" && git push -q origin main`, repo);
     // The commit npm published this version from (npm view … gitHead).
     const published = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).stdout.trim();
     if (o.codeSincePublished) {
@@ -259,16 +392,20 @@ describe("release.sh, run", { timeout: 30_000 }, () => {
           ${o.npmHas ? `if [ "$3" = "gitHead" ]; then ${o.gitHead === "none" ? "exit 0" : o.gitHead === "fails" ? "exit 1" : `echo ${published}`}; else echo ${VERSION}; fi` : "exit 1"}
         else echo ${VERSION}; fi ;;
   publish) touch "${state}/npm" ;;
-  ci) ${o.packFails ? '[ "$2" = "--omit=dev" ] && { echo "npm ERR! network" >&2; exit 1; }' : ""}
+  ci) ${o.npmCiFails ? 'echo "npm ERR! ci" >&2; exit 1' : ""}
+      ${o.packFails ? '[ "$2" = "--omit=dev" ] && { echo "npm ERR! network" >&2; exit 1; }' : ""}
       ${o.restoreFails ? '[ -z "${2:-}" ] && { echo "npm ERR! restore" >&2; exit 1; }' : ""} ;;
 esac; exit 0`);
     // As real mcpb: "pack <dir> [output]"; with no output it names the file
     // after the directory it packs (this scratch repo is "repo", not the package).
     stub("npx", `case "$*" in *mcpb*) out="\${5:-$(basename "$PWD").mcpb}"; ${o.emptyBundle ? ': > "$out"' : 'echo mcpb > "$out"'} ;; esac; exit 0`);
     // npm ci is logged by stub() like every call, so the prune/restore order shows.
-    stub("gh", ghLogin === null ? "exit 1" : `case "$1 $2" in "auth token") echo "${GH_TOKEN}" ;; "api user") echo "${ghLogin}" ;; esac; exit 0`);
+    // gh api user answers 401 as gh does: the error body on stdout, exit 1.
+    const apiUser = o.apiUser401 ? `echo '{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest","status":"401"}'; echo "gh: Bad credentials (HTTP 401)" >&2; exit 1` : `echo "${ghLogin}"`;
+    stub("gh", ghLogin === null ? "exit 1" : `case "$1 $2" in "auth token") echo "${o.ghToken ?? GH_TOKEN}" ;; "api user") ${apiUser} ;; esac; exit 0`);
     stub("mcp-publisher", `case "$1" in
-  login) ${o.loginFails ? 'echo "token exchange failed with status 502" >&2; exit 1' : "exit 0"} ;;
+  login) [ "\${MCP_GITHUB_TOKEN:-}" = "${ENV_PAT}" ] && echo "env-pat" >> "\$LOG_FILE"
+         ${o.loginFails ? 'echo "token exchange failed with status 502" >&2; exit 1' : "exit 0"} ;;
   publish) ${o.publishFails ? "exit 1" : `touch "${state}/registry"`} ;;
 esac; exit 0`);
     stub("curl", `case "$*" in
@@ -290,7 +427,7 @@ esac`);
     const r = spawnSync(cmd, argv as string[], {
       cwd: o.fromScripts ? join(repo, "scripts") : repo, encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
-      env: { PATH: `${join(dir, "bin")}:${node}:/usr/bin:/bin`, HOME: dir, RELEASE_BACKOFF_SCALE: "0", LOG_FILE: log },
+      env: { PATH: `${join(dir, "bin")}:${node}:/usr/bin:/bin`, HOME: dir, RELEASE_BACKOFF_SCALE: "0", LOG_FILE: log, ...o.env },
     });
     const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : [];
     const idx = (p: string) => calls.findIndex((c) => c.startsWith(p));
@@ -312,15 +449,87 @@ esac`);
   it("with no gh and no terminal, stops before npm even with a saved token", () => {
     const r = release({ ghLogin: null, savedToken: true });
     expect(r.status).not.toBe(0);
-    expect(r.out).toContain("no gh login and no terminal");
+    expect(r.out).toContain("no GitHub token (MCP_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN or a gh login) and no terminal");
     expect(r.npmPublished).toBe(false);
   });
 
   it("stops before npm when gh is logged in as someone who does not own the namespace", () => {
     const r = release({ ghLogin: "someone-else" });
     expect(r.status).not.toBe(0);
-    expect(r.out).toContain("gh is logged in as someone-else");
+    expect(r.out).toContain("the GitHub token from the gh login (gh auth token) belongs to someone-else");
+    expect(r.out).toContain("gh auth switch");
+  });
+
+  it("an environment token of the wrong account says to change that variable, not gh's login", () => {
+    const r = release({ ghLogin: "someone-else", env: { GH_TOKEN: ENV_PAT } });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain("belongs to someone-else");
+    expect(r.out).toContain("Set GH_TOKEN to a token of SpikeyCoder's");
+    expect(r.out).not.toContain("gh auth switch");
     expect(r.npmPublished).toBe(false);
+    expect(r.npmPublished).toBe(false);
+  });
+
+  it("with an OAuth (gho_) gh login and no terminal, stops before npm, naming the fix and not the token", () => {
+    const r = release({ ghToken: OAUTH_TOKEN });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain("the GitHub token from the gh login (gh auth token) is a gho_… token");
+    expect(r.out).toContain("Set GH_TOKEN to a fine-grained personal access token owned by SpikeyCoder");
+    expect(r.out).not.toContain(OAUTH_TOKEN);
+    expect(r.npmPublished).toBe(false);
+    expect(r.calls.filter((c) => c.startsWith("mcp-publisher"))).toEqual([]);
+  });
+
+  it("with an OAuth (gho_) gh login of the wrong account and a terminal, stops before npm", () => {
+    const r = release({ ghToken: OAUTH_TOKEN, ghLogin: "someone-else", tty: true });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain("belongs to someone-else");
+    expect(r.npmPublished).toBe(false);
+  });
+
+  it("with an OAuth (gho_) gh login and a terminal, finishes by the device flow", () => {
+    const r = release({ npmHas: true, ghToken: OAUTH_TOKEN, tty: true });
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain("device flow");
+    expect(r.registryPublished).toBe(true);
+    expect(r.out).not.toContain(OAUTH_TOKEN);
+  });
+
+  it("a personal access token in GH_TOKEN is used over an OAuth gh login, and said to be", () => {
+    const r = release({ ghToken: OAUTH_TOKEN, env: { GH_TOKEN: ENV_PAT } });
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain("registry tokens are minted from GH_TOKEN in the environment (SpikeyCoder");
+    expect(r.calls).toContain("env-pat");
+    expect(r.calls).not.toContain("gh auth token");
+    expect(r.out).not.toContain(ENV_PAT);
+    expect(r.registryPublished).toBe(true);
+  });
+
+  it("a token GitHub refuses (Bad credentials) is called that, with its source, not taken for an account", () => {
+    const r = release({ apiUser401: true, env: { GH_TOKEN: ENV_PAT } });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain("GitHub refused the token from GH_TOKEN in the environment (Bad credentials)");
+    expect(r.out).not.toContain("documentation_url");
+    expect(r.out).not.toContain(ENV_PAT);
+    expect(r.npmPublished).toBe(false);
+  });
+
+  it("reinstalls stale dependencies before anything is verified or published", () => {
+    const r = release({ staleDeps: true });
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain("dependencies are out of date (node_modules has no record of an install");
+    const ci = r.calls.indexOf("npm ci");
+    expect(ci).toBeGreaterThan(-1);
+    expect(ci).toBeLessThan(r.idx("npm run typecheck"));
+    expect(ci).toBeLessThan(r.idx("npx vitest run tests/manifests.test.ts"));
+  });
+
+  it("stops before npm when stale dependencies cannot be reinstalled", () => {
+    const r = release({ staleDeps: true, npmCiFails: true });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain("dependencies are out of date and 'npm ci' failed");
+    expect(r.npmPublished).toBe(false);
+    expect(r.idx("npm run typecheck")).toBe(-1);
   });
 
   it("stops before npm when the registry will not issue a token", () => {
