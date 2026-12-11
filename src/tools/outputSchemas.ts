@@ -567,7 +567,7 @@ export const getRecommendationsOutput: ZodRawShape = {
     expected_impact: z.string().optional(),
     effort: z.string().optional(),
     source: z.string().optional(),
-    evidence: z.record(z.unknown()).optional(),
+    evidence: z.record(z.string(), z.unknown()).optional(),
     locked: z.boolean().optional(),
     fix_id: z.string().optional(),
   })),
@@ -727,7 +727,7 @@ const confirmBlock = open({
 
 const factsSeen = open({
   kind: z.string().nullable().optional(),
-  facts: z.record(z.unknown()),
+  facts: z.record(z.string(), z.unknown()),
 }).describe("Exactly what the confirm block shows. A confirmation sends it back unchanged.");
 
 const fixCheck = open({
@@ -744,7 +744,7 @@ const fixCheck = open({
 const servedFix = open({
   kind: z.string().optional(),
   title: z.string().optional(),
-  facts: z.record(z.unknown()).optional().describe("The confirmed facts the fix states."),
+  facts: z.record(z.string(), z.unknown()).optional().describe("The confirmed facts the fix states."),
   blocks: z.array(open({
     id: z.string().optional(),
     label: z.string().optional(),

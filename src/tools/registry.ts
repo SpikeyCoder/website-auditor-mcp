@@ -473,12 +473,12 @@ export const FIX_TOOLS: ToolSpec[] = [
       'Confirm the business facts a site\'s fixes are written from, as the site\'s owner confirms them. Use this only after showing the owner the facts get_fix_facts or get_fix returned (the confirm block, with the business `name`) and getting their own confirmation or corrections: never confirm facts on the owner\'s behalf, and never without asking them. `facts` is the owner\'s answers, keyed by each fact\'s `fact` in the confirm block (the business name under "name"); `seen` is sent back exactly as it was handed out, unchanged, and the confirmation is refused without it. Returns status "confirmed" with the confirmed block and its new `seen`. When the site\'s facts changed since they were shown, nothing is confirmed (status "facts_changed", with the facts as they are now): read them again with get_fix_facts and show the owner before confirming. With status "facts_not_read" the site has not been read yet and there is nothing to confirm. Confirmations are capped over any 24 hours (TOO_MANY_CONFIRMATIONS, with retry_after).',
     inputSchema: {
       domain: domainArg,
-      facts: z.record(z.string().nullable()).describe(
+      facts: z.record(z.string(), z.string().nullable()).describe(
         'The owner\'s answers, keyed by each fact\'s `fact` in the confirm block (the business name under "name"). '
         + "A fact left out or empty is not confirmed."),
       seen: z.object({
         kind: z.string().nullable().optional(),
-        facts: z.record(z.unknown()),
+        facts: z.record(z.string(), z.unknown()),
       }).passthrough().describe(
         "Exactly the `seen` that came with the facts shown to the owner, unchanged. Without it, or with it changed, "
         + "nothing is confirmed."),
