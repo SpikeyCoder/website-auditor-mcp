@@ -570,7 +570,7 @@ describe("handshake instructions", () => {
     const linked = buildInstructions("https://x.example/?source=mcp", "link", "http", true);
     const from = linked.indexOf('details.connection "not_connected"');
     const clause = linked.slice(from, linked.indexOf('details.connection "expired"', from));
-    expect(clause).toContain("the price, the trial");
+    expect(clause).toContain("the free trial for eligible new customers and its prerequisites first, then the price");
   });
 
   it("under info style, no surface of the instructions names a price or a trial", () => {

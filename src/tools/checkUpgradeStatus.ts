@@ -21,7 +21,7 @@ import { WaApiError } from "../api/errors.js";
 import { ALREADY_CONNECTED_NOTE, fromApiError, freeAllowance, freeAllowanceApplies, isFreeAuditCaller, keySetupNote, ok, UNVERIFIED_MESSAGE, type ToolDeps, type ToolResult } from "./context.js";
 import { oauthEnabled } from "../auth/oauth.js";
 import { startWeeklyChanges, NO_WEEKLY } from "./weeklyChanges.js";
-import { PRICE, tracedLink, plansAreDescribedAt } from "./upgrade.js";
+import { PRICE, trialTerms, tracedLink, plansAreDescribedAt } from "./upgrade.js";
 import { fetchOfferFacts, sayDate, type OfferFacts } from "./upgradeOffer.js";
 import { FREE_MONTHLY_AUDITS } from "./context.js";
 
@@ -114,7 +114,7 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
               // Where the account will have free audits, what they are and not that audits need a plan. No price or trial
               // here: this reply states none to someone who has not connected, on any surface (the first-connection
               // AUTH_REQUIRED and the sample's note are where a link-style answer states Pro's terms).
-              ? `${freeAllowance(deps.config.upsellStyle)}. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)} .`
+              ? `${freeAllowance(deps.config.upsellStyle, { channel: deps.config.freeAuditsChannel })}. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)} .`
               : `Audits also need ` +
                 (deps.config.upsellStyle === "info"
                   // The space before each stop keeps the URL a token of its own.
@@ -207,12 +207,12 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
       ? `${label} subscription active but set to end${periodEnd ? ` on ${periodEnd}` : ""}. ${keepPlan}`
       : `${label} subscription active${periodEnd ? ` (renews ${periodEnd})` : ""} — all tools are unlocked.`;
   } else if (isFreeAuditCaller(deps, { tier: sub.tier, verified: true, freeAudit: sub.freeAudits === true })) {
-    // A free ChatGPT or Claude connector account (WA_FREE_AUDITS=chatgpt or
-    // claude, and the API's free_audits): it CAN audit, so "audits are locked"
+    // A free ChatGPT, Claude or Antigravity account (WA_FREE_AUDITS=chatgpt, claude
+    // or antigravity, and the API's free_audits): it CAN audit, so "audits are locked"
     // would be false, and a model that reads this before run_audit would not
     // call it. Same rule as gateAuditTool. It says what the allowance is and how much of it is
     // left (the API's facts; the sentence is left out when they cannot be had). Where answers may
-    // make an offer (link style: the Claude connector) the trial follows; under info style (ChatGPT)
+    // make an offer (link style: the Claude connector, Antigravity) the trial follows; under info style (ChatGPT)
     // only where plans are described: no price, trial or "subscribe at".
     const facts = await fetchOfferFacts(deps, "check_upgrade_status");
     const promote = deps.config.upsellStyle !== "info";
@@ -225,7 +225,11 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
       `${allowance ? `${allowance} ` : ""}get_recommendations ` +
       `lists the next steps from an audit on record. The other tools are not included in this account's current ` +
       `plan. ${plansAreDescribedAt(deps.config, undefined, upgradeUrl)}.` +
-      (promote && trialKnown(facts) ? ` ${startTrial(facts, offerLink)}` : "");
+      // Not known whether this account may start one: the general terms, which promise it nothing. Known not: no trial is said.
+      (!promote ? ""
+        : trialKnown(facts) ? ` ${startTrial(facts, offerLink)}`
+        : facts.trial_eligible !== false ? ` Pro starts at ${offerLink} (${trialTerms()}).`
+        : "");
   } else if (deps.config.upsellStyle === "info") {
     // Never subscribed or lapsed, under info style: the account's own state
     // and where plans are described — no price, no trial, no "subscribe at"
@@ -244,7 +248,7 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
     // Never subscribed, or lapsed: what the trial is depends on the account (the API's facts: a trial
     // used in the last 12 months is not granted again), so it is said as the account's own, and as
     // the plain terms where the facts cannot be had. There is no "free API tier" sentence: a free
-    // ChatGPT or Claude connection has an allowance, said above, and any other key has none.
+    // ChatGPT, Claude or Antigravity connection has an allowance, said above, and any other key has none.
     const facts = await fetchOfferFacts(deps, "check_upgrade_status");
     offerLink = link(true);
     const never = sub.status === "none";
@@ -256,7 +260,7 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
           ? `${startTrial(facts, offerLink)}`
           : facts.trial_eligible === false
             ? `Subscribe at ${offerLink} — ${PRICE}, billed from today (a trial is only available if your last one began more than 12 months ago).`
-            : `Subscribe at ${offerLink} — eligible new customers get a 7-day free trial, then ${PRICE}; ` +
+            : `Start at ${offerLink} — 7-day free trial for eligible new customers, then ${PRICE}; ` +
               `starting requires adding a payment method and accepting the Terms, with no charge until the trial ends.`
       );
     } else {

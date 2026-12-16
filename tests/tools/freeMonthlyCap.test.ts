@@ -16,7 +16,7 @@ import type { ToolDeps } from "../../src/tools/context.js";
 import { loadConfig, isDirectoryChannel } from "../../src/config.js";
 import { WaApiError, FREE_AUDIT_LIMIT_REASON } from "../../src/api/errors.js";
 import { WaApiClient } from "../../src/api/client.js";
-import { PRICE } from "../../src/tools/upgrade.js";
+import { trialTerms } from "../../src/tools/upgrade.js";
 import { makeDeps, fixedResolution } from "../helpers.js";
 
 // A fixed clock, so the expected text is a literal: a format or zone change fails here.
@@ -116,7 +116,7 @@ describe("the monthly cap on every other channel: the Pro offer", () => {
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error.message).toContain(`The 3 free audits included this month are used; they reset on ${RESET_DATE} (UTC).`);
-    expect(res.error.message).toContain(`Website Auditor Pro includes 10 audits a day (${PRICE}).`);
+    expect(res.error.message).toContain(`Website Auditor Pro includes 10 audits a day (${trialTerms()}).`);
     expect(res.error.message).toContain("plan=pro");
     expect(res.error.message).toContain("source=mcp");
     expect(res.error.message).not.toContain("source=claude");

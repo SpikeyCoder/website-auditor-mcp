@@ -204,6 +204,9 @@ export function createServer(deps: ToolDeps): McpServer {
   // attributable to the MCP (website-auditor-api stamps acquisition_channel).
   const signupUrl = upgradeLink(deps.config);
 
+  // Whose free audits this service has, if any (a config that only says `freeAudits` means the style's own).
+  const freeAudits = deps.config.freeAudits === true && (deps.config.freeAuditsChannel ?? true);
+
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
@@ -219,7 +222,7 @@ export function createServer(deps: ToolDeps): McpServer {
         deps.transport,
         deps.transport === "http" && oauthEnabled(deps.config),
         deps.config.toolCopy,
-        deps.config.freeAudits === true,
+        freeAudits,
       ),
     },
   );
@@ -263,7 +266,7 @@ export function createServer(deps: ToolDeps): McpServer {
       spec.name,
       {
         title: titleFor(spec, deps.config.upsellStyle, deps.config.toolCopy),
-        description: descriptionFor(spec, deps.config.upsellStyle, deps.config.toolCopy, deps.config.freeAudits === true),
+        description: descriptionFor(spec, deps.config.upsellStyle, deps.config.toolCopy, freeAudits),
         // Neutral copy reaches the schemas too: the portal shows their field
         // descriptions beside the tool's (see tools/neutralSchemas.ts).
         inputSchema: neutral ? neutralShape(spec.inputSchema) : spec.inputSchema,

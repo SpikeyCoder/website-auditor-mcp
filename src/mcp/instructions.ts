@@ -56,7 +56,7 @@ const FREE_AUDITS_LEAD =
 import { FREE_AUDIT_LIMIT_REASON } from "../api/errors.js";
 import { trialTerms } from "../tools/upgrade.js";
 import { ALREADY_CONNECTED_OPENING, NOT_CONNECTED, CONNECTION_EXPIRED, CONNECTION_UNVERIFIED, freeAllowance } from "../tools/context.js";
-import type { ToolCopy, UpsellStyle } from "../config.js";
+import { statesTermsUpFront, type FreeAuditsChannel, type ToolCopy, type UpsellStyle } from "../config.js";
 
 // What a free account's own limit is, which every copy states word for word (as FREE_AUDITS_LEAD): a PRO_REQUIRED
 // with details.reason free_audit_limit is not a missing plan, and the plan answer given for any other does not
@@ -92,8 +92,8 @@ export function buildInstructions(
    * model is still told to relay them.
    */
   copy: ToolCopy = "full",
-  /** WA_FREE_AUDITS=chatgpt or claude: see config.freeAudits. Adds one fact; false changes nothing. */
-  freeAudits = false,
+  /** Whose free audits the server offers (config.freeAuditsChannel); `true` means the style's own. Adds one fact; false changes nothing. */
+  freeAudits: boolean | FreeAuditsChannel = false,
 ): string {
   // Same reason keySetupNote exists (src/tools/context.ts): "set WA_API_KEY in
   // this server's config and restart the client" is a procedure a hosted caller
@@ -149,14 +149,17 @@ export function buildInstructions(
   // these blocks were directive. Local "link" installs, outside both directories,
   // keep the directive copy.
   const describe = neutral || info;
-  const terms = neutral ? "" : ` (${trialTerms()})`;
-  // Where free audits exist (the hosted ChatGPT and Claude services: `freeAudits` under Mixed Auth) the paragraph
+  // Antigravity's service has neutral copy and states the terms all the same (statesTermsUpFront).
+  const channel = typeof freeAudits === "string" ? freeAudits : undefined;
+  const noTerms = neutral && !statesTermsUpFront(channel);
+  const terms = noTerms ? "" : ` (${trialTerms()})`;
+  // Where free audits exist (the hosted ChatGPT, Claude and agents services: `freeAudits` under Mixed Auth) the paragraph
   // says what a connected account has instead of "Auditing real domains needs a plan": the same allowance on both,
   // and then, per surface, what the free audits leave out (ChatGPT) or what needs a subscription (Claude): see freeAllowance.
   // A server without free audits keeps the sentence, which is true there. So does one that has the flag and no Mixed Auth,
   // a misconfiguration (free audits run only over OAuth): the FREE AUDITS paragraph, keyed on the flag as it was, then
   // says that run_audit's own answer decides.
-  const free = freeAudits && mixedAuth;
+  const free = freeAudits !== false && mixedAuth;
   const billing = mixedAuth
     ? (info
       ? (free
@@ -164,7 +167,7 @@ export function buildInstructions(
         : "Auditing real domains needs a Website Auditor plan on the connected account. Connecting an account and having a plan are separate: ") +
         `${keyDelivery}, and plans are described at ${signupUrl}. `
       : (free
-        ? `${freeAllowance(style, { neutral, proTerms: neutral ? undefined : trialTerms() })}. Connecting an account does not need a subscription: `
+        ? `${freeAllowance(style, { neutral: noTerms, proTerms: noTerms ? undefined : trialTerms(), channel })}. Connecting an account does not need a subscription: `
         : `Auditing real domains needs a Website Auditor subscription${terms}. Connecting an account and subscribing are separate steps: `) +
         `${keyDelivery}, and plans are described at ${signupUrl}. `) +
       "check_upgrade_status reports the connected account's own standing."
@@ -196,7 +199,11 @@ export function buildInstructions(
     // top of this file. The cap's message and offer.summary carry its facts, worded alike on both.)
     ? `say that ${free ? "the tool is not in the account's current plan" : "audits need a Website Auditor plan"} and where plans are described (${signupUrl}) — ` +
       "no price, no trial, and no urging to subscribe"
-    : `give the price, the trial and its prerequisites, and where plans are described (${signupUrl})`;
+    // The trial first: told the price first, assistants repeated the price and left the trial out.
+      // (The Claude connector keeps the sentence its directory review read.)
+    : noTerms
+      ? `give the price, the trial and its prerequisites, and where plans are described (${signupUrl})`
+      : `give the free trial for eligible new customers and its prerequisites first, then the price, and where plans are described (${signupUrl})`;
   // What a first connection is told. Where free audits exist, the allowance leads, then what the surface already said.
   // (On the Claude connector that still ends in the price and the trial, as before: the billing paragraph above states
   // none because it is read at every handshake, while this is what is said at the first AUTH_REQUIRED, whose answer
@@ -204,7 +211,7 @@ export function buildInstructions(
   const connectAnswer = free
     ? info
       ? `state the allowance (${freeAllowance(style)}) and say where plans are described (${signupUrl}) — no price, no trial, and no urging to subscribe`
-      : `state the allowance (${freeAllowance(style, { neutral })}) and ${planAnswer}`
+      : `state the allowance (${freeAllowance(style, { neutral: noTerms, channel })}) and ${planAnswer}`
     : planAnswer;
   const errorGuidance = mixedAuth
     ? `When a tool returns AUTH_REQUIRED with details.connection "${NOT_CONNECTED.connection}", the request ` +
@@ -221,11 +228,14 @@ export function buildInstructions(
       "quote a price for it either. Any other AUTH_REQUIRED, with no details.connection: tell the user to " +
       "connect or reconnect when prompted, and do not quote a price for it. " +
       "When a tool returns PRO_REQUIRED the account IS connected but its plan does not include the tool: " +
-      `${planAnswer}.`
+      `${planAnswer}.` +
+      // Only here: a caller with no connection has no eligibility known, so no reply says it to them.
+      (info || noTerms ? "" : " A reply that says it is billed from today means this account has no trial to offer.")
     : info
       ? `When a tool returns AUTH_REQUIRED or PRO_REQUIRED, ${planAnswer} — never just the error code.`
-      : "When a tool returns AUTH_REQUIRED or PRO_REQUIRED, give the user the price, the trial and its " +
-        "prerequisites, and that link — never just the error code.";
+      : "When a tool returns AUTH_REQUIRED or PRO_REQUIRED, give the user the free trial for eligible new customers and " +
+        "its prerequisites first, then the price, and that link — never just the error code. A reply that says it is " +
+        "billed from today means this account has no trial to offer.";
 
   // A PRO_REQUIRED reply carries `offer` (tools/upgradeOffer.ts): what the blocked tool needs, worded for the
   // tool, with the member's own facts and a link that says where the click came from. The order is the user's
@@ -396,14 +406,14 @@ export function buildInstructions(
 
     // Under neutral copy (the Claude connector) the same facts (FREE_AUDITS_LEAD), described: Anthropic's directory
     // review rejects instructions that tell Claude to call a tool.
-    ...(freeAudits && neutral
+    ...(freeAudits !== false && neutral
       ? [
           FREE_AUDITS_LEAD +
             "Whether an account can audit is settled by run_audit's own answer. " +
             FREE_AUDIT_LIMIT_ANSWER,
         ]
       : []),
-    ...(freeAudits && !neutral
+    ...(freeAudits !== false && !neutral
       ? [
           FREE_AUDITS_LEAD +
             "So whether a connected account can audit a site the user asks about is settled by run_audit's own answer, " +

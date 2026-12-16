@@ -62,12 +62,16 @@ async function replyFor(tool: string, result: ToolResult<unknown>, over: Paramet
   return { error: out.error, offer: (out.error as { offer?: any }).offer, getUpgradeOffer };
 }
 
+/** What is said when it is not known whether the member may start a trial. */
+const GENERAL_TERMS =
+  "Pro starts with a 7-day free trial for eligible new customers (card needed, no charge until the trial ends), then $49 a month.";
+
 describe("the summary, by the tool that was blocked (a server that may make an offer)", () => {
   it("track_site, list_tracked_sites, get_monitoring_status, get_changes: tracking", async () => {
     for (const tool of ["track_site", "list_tracked_sites", "get_monitoring_status", "get_changes"]) {
       const { offer } = await replyFor(tool, planRequired());
       expect(offer.summary, tool).toBe(
-        "Tracking acme-bakery.internal each week is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026) " +
+        "Tracking acme-bakery.internal each week is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) " +
           "and I'll set up tracking against Rival Ovens right away.",
       );
       expect(offer.feature, tool).toBe("tracking");
@@ -77,7 +81,7 @@ describe("the summary, by the tool that was blocked (a server that may make an o
   it("compare_competitors", async () => {
     const { offer } = await replyFor("compare_competitors", planRequired());
     expect(offer.summary).toBe(
-      "Comparing acme-bakery.internal with Rival Ovens is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026) " +
+      "Comparing acme-bakery.internal with Rival Ovens is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) " +
         "and I'll run the comparison right away.",
     );
   });
@@ -85,7 +89,7 @@ describe("the summary, by the tool that was blocked (a server that may make an o
   it("get_ai_visibility (the full check)", async () => {
     const { offer } = await replyFor("get_ai_visibility", planRequired());
     expect(offer.summary).toBe(
-      "The full AI visibility check for acme-bakery.internal is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026) " +
+      "The full AI visibility check for acme-bakery.internal is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) " +
         "and I'll run it right away.",
     );
   });
@@ -93,7 +97,7 @@ describe("the summary, by the tool that was blocked (a server that may make an o
   it("get_gtm_plan", async () => {
     const { offer } = await replyFor("get_gtm_plan", planRequired());
     expect(offer.summary).toBe(
-      "A step-by-step plan for acme-bakery.internal is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026) " +
+      "A step-by-step plan for acme-bakery.internal is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) " +
         "and I'll build it right away.",
     );
   });
@@ -102,7 +106,7 @@ describe("the summary, by the tool that was blocked (a server that may make an o
     const { offer, error } = await replyFor("run_audit", monthlyCap(), { facts: { ...FACTS, free_audits_left: 0, free_audits_reset: "2026-12-01" } });
     expect(offer.summary).toBe(
       "You've used your 3 free audits this month. They reset on December 1, 2026 (UTC). Pro includes up to 10 audits a day and weekly tracking of acme-bakery.internal. " +
-        "Start a 7-day free trial here (card needed, no charge until December 7, 2026).",
+        "Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month).",
     );
     expect(error.code).toBe("PRO_REQUIRED");
     expect(offer.feature).toBe("audits");
@@ -146,15 +150,17 @@ describe("the summary, by the tool that was blocked (a server that may make an o
       "You've used your 3 free audits this month. They reset on December 1, 2026 (UTC). Pro includes up to 10 audits a day and weekly tracking of acme-bakery.internal. " +
         "Pro is $49 a month, billed from today.",
     );
-    // Unknown eligibility promises no trial either.
+    // Unknown eligibility: the trial is said of eligible new customers, never promised to this member, and no
+    // charge date or "billed from today" is made up.
     const unknown = (await replyFor("track_site", planRequired(), { facts: { ...FACTS, trial_eligible: null, trial_charge_date: null } })).offer;
-    expect(unknown.summary).not.toMatch(/trial|no charge/i);
+    expect(unknown.summary).toContain(GENERAL_TERMS);
+    expect(unknown.summary).not.toMatch(/Start a 7-day|billed from today/);
   });
 
   it("no site yet: 'your site', and no competitor clause", async () => {
     const { offer, error } = await replyFor("track_site", planRequired(), { facts: NO_FACTS });
     expect(offer.summary).toBe(
-      "Tracking your site each week is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026) and I'll set up tracking right away.",
+      "Tracking your site each week is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) and I'll set up tracking right away.",
     );
     expect(offer.site).toBeNull();
     expect(offer.competitor).toBeNull();
@@ -162,7 +168,7 @@ describe("the summary, by the tool that was blocked (a server that may make an o
     expect(error.message).toContain("get_sample_audit");
     const compare = (await replyFor("compare_competitors", planRequired(), { facts: NO_FACTS })).offer.summary;
     expect(compare).toBe(
-      "Comparing your site with a competitor is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026) and I'll run the comparison right away.",
+      "Comparing your site with a competitor is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) and I'll run the comparison right away.",
     );
     // A site but no competitor: the clause is dropped, not filled with a stand-in.
     expect((await replyFor("track_site", planRequired(), { facts: { ...FACTS, competitor: null } })).offer.summary).toContain("and I'll set up tracking right away.");
@@ -215,7 +221,7 @@ describe("the preview: what the last audit found, beside what was blocked", () =
       const { offer } = await replyFor(tool, planRequired(), { facts: WITH_PREVIEW });
       expect(offer.summary, tool).toBe(
         "Tracking acme-bakery.internal each week is part of Pro. In your last audit (November 20, 2026), acme-bakery.internal was named in 2 of 12 AI answers. " +
-          "Start a 7-day free trial here (card needed, no charge until December 7, 2026) and I'll set up tracking against Rival Ovens right away.",
+          "Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) and I'll set up tracking against Rival Ovens right away.",
       );
       expect(offer.preview, tool).toEqual(PREVIEW);
     }
@@ -232,7 +238,7 @@ describe("the preview: what the last audit found, beside what was blocked", () =
     const { offer } = await replyFor("get_gtm_plan", planRequired(), { facts: WITH_PREVIEW });
     expect(offer.summary).toBe(
       "A step-by-step plan for acme-bakery.internal is part of Pro. In your last audit (November 20, 2026), acme-bakery.internal was named in 2 of 12 AI answers; " +
-        "the plan is built from that audit. Start a 7-day free trial here (card needed, no charge until December 7, 2026) and I'll build it right away.",
+        "the plan is built from that audit. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) and I'll build it right away.",
     );
     expect(offer.preview).toEqual(PREVIEW);
   });
@@ -359,7 +365,7 @@ describe("the preview: what the last audit found, beside what was blocked", () =
     const { offer } = await replyFor("track_site", planRequired(), { facts: FACTS });
     expect(offer.preview).toBeNull();
     expect(offer.summary).toBe(
-      "Tracking acme-bakery.internal each week is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026) " +
+      "Tracking acme-bakery.internal each week is part of Pro. Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month) " +
         "and I'll set up tracking against Rival Ovens right away.",
     );
   });
@@ -408,7 +414,8 @@ describe("the offer object", () => {
     expect(offer.free_audits_left).toBeNull();
     expect(offer.free_audits_reset).toBeNull();
     expect(JSON.stringify(error)).not.toContain("evil.example");
-    expect(offer.summary).not.toMatch(/trial|no charge/i);
+    expect(offer.summary).toContain(GENERAL_TERMS);
+    expect(offer.summary).not.toMatch(/Start a 7-day|billed from today/);
   });
 
   it("asks the API once, bounded, for this tool", async () => {
@@ -428,8 +435,9 @@ describe("when the facts cannot be had", () => {
       const { offer, error } = await replyFor("compare_competitors", planRequired(), { getUpgradeOffer });
       expect(offer.site).toBeNull();
       expect(offer.summary).toContain("Comparing your site with a competitor is part of Pro.");
-      // Unknown trial terms: no trial is promised.
-      expect(offer.summary).not.toMatch(/free trial|no charge/i);
+      // Unknown trial terms: conditional ones, no promise to this member.
+      expect(offer.summary).toContain(GENERAL_TERMS);
+      expect(offer.summary).not.toMatch(/Start a 7-day|billed from today/);
       // No audit on record that is known of: the sample stays.
       expect(error.message).toContain("get_sample_audit");
     }
@@ -543,7 +551,7 @@ describe("the link", () => {
 describe("the Claude connector: neutral descriptions, answers by upsellStyle (link), the monthly cap neutral", () => {
   it("a plan boundary states the offer as any link-style server does, tagged and with the Pro paywall request", async () => {
     const { offer, error } = await replyFor("track_site", planRequired(), { config: CLAUDE });
-    expect(offer.summary).toContain("Start a 7-day free trial here (card needed, no charge until December 7, 2026)");
+    expect(offer.summary).toContain("Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month)");
     expect(error.upgrade_url).toBe(`${PORTAL}?source=mcp-limit&tool=track_site&site=acme-bakery.internal&plan=pro`);
     expect(offer.trial_eligible).toBe(true);
   });

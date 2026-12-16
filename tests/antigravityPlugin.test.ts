@@ -49,12 +49,18 @@ const SIGN_IN_WORDING: [codex: string, here: string][] = [
     "If no API key is configured, call `get_sample_audit` instead so the user sees",
     SIGN_IN_STEPS + "\n\nThen call `get_sample_audit` so the user sees",
   ],
+  // What signing in gives (the free audits, RELEASING.md), then the trial before any price: an early session quoted
+  // the price and never mentioned the trial. No price here, as an installed copy would go on stating an old one.
   // `agy` closes the connection on that 401, so the sample can fail until a new session.
   [
     "what it would take to run it\nfor real.",
     [
       "what it would take to run it",
-      "for real.",
+      "for real: signing in is free and includes 3 audits a month. Competitor comparisons,",
+      "growth plans and weekly tracking need Pro, which starts with a 7-day free trial for",
+      "eligible new customers: a payment method is needed to start, and nothing is charged",
+      "until the trial ends. Say the trial first, then the price, which `get_sample_audit`",
+      "returns as `price`.",
       "",
       "If `get_sample_audit` is refused too, that is the same refusal: Antigravity closes",
       "the connection after it. Do not say the sample needs an account. Say that",
@@ -137,6 +143,7 @@ describe("antigravity-plugin skills", () => {
       const ours = read("skills", dir, "SKILL.md");
       expect(ours, dir).toBe(expected);
       expect(ours, dir).not.toMatch(/API key/i);
+      expect(ours, dir).not.toMatch(/\$\d/);
     }
     expect(used.size, "every rewording is still needed").toBe(SIGN_IN_WORDING.length);
   });
