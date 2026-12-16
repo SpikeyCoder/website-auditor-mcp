@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <!-- The repo's logo.svg on a white plate, so its black check mark reads on a dark theme. -->
+  <rect x="12" y="12" width="104" height="104" rx="22" fill="#fff"/>
+  <g transform="translate(22 22) scale(.84)">
+    <path d="M 50 12 A 38 38 0 1 1 22.15 72.85" fill="none" stroke="#00BFFF" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 50 20 A 30 30 0 1 1 28.79 67.21" fill="none" stroke="#00BFFF" stroke-width="6" stroke-linecap="round"/>
+    <polyline points="24,50 45,70 72,28" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "website-auditor",
+  "displayName": "Website Auditor",
+  "version": "1.0.0",
+  "description": "See whether ChatGPT, Gemini, Claude and Perplexity recommend your business, then audit your site's security, speed, links and markup.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Show me a sample website audit report",
+    "Check whether ChatGPT and other AI assistants recommend my website",
+    "Audit my website's AI visibility, security and performance"
+  ],
+  "author": {
+    "name": "Website Auditor",
+    "url": "https://website-auditor.io"
+  },
+  "homepage": "https://website-auditor.io",
+  "repository": "https://github.com/SpikeyCoder/website-auditor-mcp",
+  "license": "MIT",
+  "keywords": [
+    "ai-visibility",
+    "geo",
+    "generative-engine-optimization",
+    "aeo",
+    "website-audit",
+    "marketing",
+    "chatgpt",
+    "perplexity",
+    "claude",
+    "gemini"
+  ]
+}

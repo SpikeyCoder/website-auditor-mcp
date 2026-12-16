@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "audit": {
+      "url": "https://agents-mcp.website-auditor.io/mcp"
+    }
+  }
+}

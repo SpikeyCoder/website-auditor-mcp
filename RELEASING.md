@@ -14,6 +14,7 @@ days. Nothing warns you; the versions just quietly disagree.
 | **Claude Desktop directory** (`.mcpb`) | **closed — the directory no longer accepts `.mcpb` submissions (see below)** | **Claude Desktop users who installed from the in-app directory, frozen at the last approved version** |
 | **Claude connector** (remote; directory listing pending) | **tools: deploy the Claude box (`website-auditor-mcp-claude`); listing submission pending (claude.ai/directory/manage); once approved, listing text is a listing edit + review** | **Claude users on web, Desktop and mobile who added the connector** by hand as a custom connector (the listing is not yet approved) — see docs/CLAUDE-CONNECTOR.md |
 | **ChatGPT/Codex plugin directory** | **tools: the portal's daily scan of the hosted server (deploy it); skills and listing text: the portal's release ZIP → `npm run pack:codex` → portal upload + review** | **ChatGPT and Codex users who added the listed plugin** |
+| **Antigravity Marketplace** (not submitted; its hosted service is not created yet) | **once live: tools with a deploy of `website-auditor-mcp-agents`; skills and listing text with a new `antigravity-plugin/plugin.json` version** | **nobody yet** — see docs/ANTIGRAVITY-PLUGIN.md |
 
 **Codex has no directory of its own for MCP servers — don't go looking for
 one.** MCP servers have no Codex submission process (verified 2026-08-10): Codex users
