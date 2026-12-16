@@ -28,7 +28,9 @@ describe("the hosted deploy in RELEASING.md", () => {
     const claude = read("docs/CLAUDE-CONNECTOR.md");
     expect(claude).toContain(`${GUARD} && gcloud run deploy website-auditor-mcp-claude --source . --region us-central1`);
     // A command line is one that starts with gcloud (after a blockquote marker or indent): none is without the guard.
-    for (const [file, text] of [["RELEASING.md", releasing], ["docs/CLAUDE-CONNECTOR.md", claude]] as const) {
+    const agents = read("docs/ANTIGRAVITY-PLUGIN.md");
+    expect(agents).toContain(`${GUARD} && gcloud run deploy website-auditor-mcp-agents --source . --region us-central1`);
+    for (const [file, text] of [["RELEASING.md", releasing], ["docs/CLAUDE-CONNECTOR.md", claude], ["docs/ANTIGRAVITY-PLUGIN.md", agents]] as const) {
       const bare = text.split("\n").map((l) => l.replace(/^[> ]+/, "")).filter((l) => l.startsWith("gcloud run deploy website-auditor-mcp"));
       expect(bare, file).toEqual([]);
     }

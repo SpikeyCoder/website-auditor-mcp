@@ -22,12 +22,13 @@ website-auditor-codex-plugin-*.zip
 .gitignore
 server.json
 
-# Codex/Cursor plugin packaging — separate distribution surfaces, never part
+# Codex/Cursor/Antigravity plugin packaging — separate distribution surfaces, never part
 # of the Claude Desktop bundle.
 codex-plugin/
 .agents/
 cursor-plugin/
 .cursor-plugin/
+antigravity-plugin/
 
 # Icon source — only the rendered icon.png ships in the bundle.
 logo.svg
