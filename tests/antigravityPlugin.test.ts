@@ -25,17 +25,17 @@ const dirsIn = (path: string) =>
   readdirSync(path, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
 const skillDirs = dirsIn(join(plugin, "skills"));
 
-/** The steps as `agy` 1.5.30 shows them: "Sign in..." appears only once the plugin's row is opened. */
+/** The steps as `agy` 1.5.30 shows them. `/mcp` comes first: the owner found it far easier than `/plugin`. */
 const SIGN_IN_STEPS = [
   "If the tool call is refused because the user has not signed in, start your reply",
-  "with these steps, complete and in this order. \"Open /plugin\" alone is not enough:",
-  "the sign-in option is hidden until the plugin's row is opened.",
+  "with these steps, complete and in this order. Do not shorten them to \"open",
+  "/plugin\": the sign-in option there is hidden until the plugin's row is opened.",
   "",
   "In the Antigravity CLI:",
   "",
-  "1. Type `/plugin` with nothing after it and press Enter.",
-  "2. Select **website-auditor** (it says \"needs sign-in\") and press Enter.",
-  "3. Press the down arrow to **Sign in...** and press Enter.",
+  "1. Type `/mcp` and press Enter.",
+  "2. Wait until **website-auditor_audit** says \"Auth Needed\", then press Enter on it.",
+  "3. Press the right arrow until **Authenticate** is selected, then press Enter.",
   "4. Sign in to Website Auditor in the browser. If the CLI asks for a code, paste",
   "   the one the browser shows.",
   "",

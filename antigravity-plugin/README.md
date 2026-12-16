@@ -13,9 +13,11 @@ returns a complete report for example.com with nothing to set up.
 
 1. Install the plugin. There is no key to paste.
 2. Sign in with your Website Auditor account, or create one as you sign in:
-   - **CLI:** type `/plugin` with nothing after it and press Enter. Select
-     **website-auditor** and press Enter, then move down to **Sign in...** and
-     press Enter. Finish in the browser.
+   - **CLI:** type `/mcp` and press Enter. When **website-auditor_audit** says
+     "Auth Needed", press Enter on it, then press the right arrow until
+     **Authenticate** is selected and press Enter. Finish in the browser.
+     `/plugin` works too: press Enter past the `[install|uninstall|...]` hint,
+     open **website-auditor**, and choose **Sign in...**.
    - **App:** open **Customizations > Installed** and click **Authenticate** next
      to the Website Auditor server.
 3. Ask *"Check whether AI assistants recommend example.com"*, with your own

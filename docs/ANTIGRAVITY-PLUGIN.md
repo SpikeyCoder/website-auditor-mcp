@@ -87,18 +87,22 @@ agy plugin install ./antigravity-plugin
 ```
 
 `agy` is Google's CLI (`brew install --cask antigravity-cli`). In a session,
-run `/see-sample-report` before signing in, then `/plugin` > website-auditor >
-Sign in..., then `/audit-my-site`.
+run `/see-sample-report` before signing in, then `/mcp` >
+website-auditor_audit > Authenticate, then `/audit-my-site`.
 
 Checked 2026-12-15 with `agy` 1.5.30: strict validation passes with no errors
 and no warnings, and the plugin installs with five skills and one server. In an
-`agy` session against the live service, the sample report worked and a real audit
-was refused for want of a sign-in. Not checked: a completed sign-in.
+`agy` session against the live service, the sample report worked, a real audit was
+refused for want of a sign-in, the owner signed in through `/mcp`, and an
+account-only tool then answered. Not checked: the Antigravity App.
 
 The skills spell out the sign-in steps because "open /plugin" was not enough in
-that session: **Sign in...** appears only after the plugin's row is opened. They
-also cover the sample report failing after a refused audit: `agy` closes the
-connection on the 401, and a new session gets the sample again.
+that session. They lead with `/mcp`, which the owner found much easier. In
+`/plugin`, the typing hint `[install|uninstall|enable|disable|list]` looks like
+the whole menu, and **Sign in...** appears only after pressing Enter past it and
+opening the plugin's row. The skills also cover the sample report failing after a
+refused audit: `agy` closes the connection on the 401, and a new session gets the
+sample again.
 
 The server is named `audit`, not `website-auditor`, because Antigravity puts
 both names in front of every tool name and drops one longer than 64 characters.
