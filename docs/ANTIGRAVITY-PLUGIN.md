@@ -91,9 +91,9 @@ run `/see-sample-report` before signing in, then `/plugin` > website-auditor >
 Sign in, then `/audit-my-site`.
 
 Checked 2026-12-15 with `agy` 1.5.30: strict validation passes with no errors
-and no warnings, and the plugin installs with five skills and one server. Not
-checked: a conversation and a sign-in inside Antigravity, which need a Google
-account.
+and no warnings, and the plugin installs with five skills and one server. The
+owner then ran the sample report and signed in from an `agy` session against the
+live service, and both worked.
 
 The server is named `audit`, not `website-auditor`, because Antigravity puts
 both names in front of every tool name and drops one longer than 64 characters.
