@@ -74,6 +74,9 @@ export type ToolCopy = "full" | "neutral";
  */
 export type LinkChannel = "mcp" | "chatgpt" | "claude";
 
+/** The assistants whose connections website-auditor-api gives free audits to (its FREE_CHANNELS). */
+export type FreeAuditsChannel = "chatgpt" | "claude" | "antigravity";
+
 export interface WaConfig {
   /** Base URL of the website-auditor-api portal (the service we wrap). */
   apiBaseUrl: string;
@@ -98,15 +101,18 @@ export interface WaConfig {
   /** See LinkChannel. Absent means "mcp". */
   linkChannel?: LinkChannel;
   /**
-   * Free audits in ChatGPT (WA_FREE_AUDITS=chatgpt) and in Claude's connector
-   * (WA_FREE_AUDITS=claude): an account connected through that assistant
+   * Free audits in ChatGPT (WA_FREE_AUDITS=chatgpt), in Claude's connector
+   * (WA_FREE_AUDITS=claude) and in Google Antigravity (WA_FREE_AUDITS=antigravity):
+   * an account connected through that assistant
    * without a plan may run run_audit, get_ai_visibility and get_report on its
    * own site. On only for "chatgpt" (any case) on an info-style server (the
-   * hosted ChatGPT service), or "claude" on a link-style server whose link
-   * channel is claude (the hosted Claude service), so npm/stdio installs can
-   * never turn it on and neither value turns it on for the other's service.
+   * hosted ChatGPT service), "claude" on a link-style server whose link
+   * channel is claude (the hosted Claude service), or "antigravity" on a
+   * link-style, neutral-copy server on the default link channel (the hosted
+   * agents service), so no value turns it on for another's service, and an
+   * npm/stdio install, which has no OAuth, can never grant one.
    * The API decides who is eligible (website-auditor-api FREE_CHATGPT_AUDITS,
-   * FREE_CLAUDE_AUDITS); this only lets the tools offer it. Absent means off.
+   * FREE_CLAUDE_AUDITS, FREE_ANTIGRAVITY_AUDITS); this only lets the tools offer it. Absent means off.
    */
   freeAudits?: boolean;
   /**
@@ -114,7 +120,7 @@ export interface WaConfig {
    * WA_FREE_AUDITS value it was turned on with. The API's grant names its
    * channel too, and the client takes only a matching one (api/client.ts).
    */
-  freeAuditsChannel?: "chatgpt" | "claude";
+  freeAuditsChannel?: FreeAuditsChannel;
   /** Timeout (ms) for calls to the API portal. */
   requestTimeoutMs: number;
   /**
@@ -277,10 +283,23 @@ export function normalizeEnvValue(raw: string | undefined): string | undefined {
  * Both directories forbid in-app promotion: what they show of a plan boundary is
  * the need for a plan and where plans are described (plansAreDescribedAt), with
  * no price, no trial and no call to upgrade. Every other surface (npm/stdio, a
- * self-hosted server) may state the offer.
+ * self-hosted server, and the agents service once it has Antigravity's free audits:
+ * statesTermsUpFront) may state the offer.
  */
-export function isDirectoryChannel(config: Pick<WaConfig, "upsellStyle" | "toolCopy">): boolean {
+export function isDirectoryChannel(config: Pick<WaConfig, "upsellStyle" | "toolCopy" | "freeAuditsChannel">): boolean {
+  if (statesTermsUpFront(config.freeAuditsChannel)) return false;
   return config.upsellStyle === "info" || config.toolCopy === "neutral";
+}
+
+/**
+ * Whether a neutral-copy service still states the trial and the price up front (in its instructions and
+ * tool descriptions) and in a spent allowance. Only Antigravity's: its published plugin rules, read
+ * 2026-12-15, have nothing against it, where OpenAI's and Anthropic's reviews do, and without it the
+ * plugin read as if there were no trial (owner, 2026-12-15). The rest of neutral copy stays: it
+ * describes the tools and does not direct the model.
+ */
+export function statesTermsUpFront(channel: FreeAuditsChannel | boolean | undefined): boolean {
+  return channel === "antigravity";
 }
 
 /**
@@ -343,11 +362,13 @@ export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | unde
   // Each channel needs its whole service shape, so the copy-keyed behaviour
   // (descriptions, next_steps, instructions) always matches the channel: claude
   // only with neutral copy, which describes the free audit without telling
-  // Claude to call a tool, and chatgpt only without it.
+  // Claude to call a tool, chatgpt only without it, and antigravity with it on
+  // the default link channel, so it cannot be turned on on the Claude service.
   const freeAuditsChannel: WaConfig["freeAuditsChannel"] =
     freeAuditsFor === "chatgpt" && upsellStyle === "info" && toolCopy !== "neutral" ? "chatgpt"
       : freeAuditsFor === "claude" && upsellStyle === "link" && linkChannel === "claude" && toolCopy === "neutral" ? "claude"
-        : undefined;
+        : freeAuditsFor === "antigravity" && upsellStyle === "link" && linkChannel === "mcp" && toolCopy === "neutral" ? "antigravity"
+          : undefined;
   return {
     apiBaseUrl: stripTrailingSlash(normalizeEnvValue(env.WA_API_BASE_URL) || "https://api.website-auditor.io"),
     siteUrl,

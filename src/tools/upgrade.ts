@@ -91,14 +91,15 @@ export async function refreshPriceIfStale(
 }
 
 /**
- * The price and the trial as a first-time subscriber is told them, where a reply states both (never an `info`-style
- * surface or the Claude connector's reviewed copy). One wording for the replies that state it: the server instructions'
- * billing paragraph, the `AUTH_REQUIRED` of a visitor with no connection or no key, the PRO_REQUIRED fallback and
- * noAuditYet. The tool descriptions' suffix (proSuffix) has its own, which reads "payment method required" and not
- * "to start".
+ * The trial and the price as a first-time subscriber is told them, wherever this server states the price to someone
+ * who may not have subscribed (never an `info`-style surface or the Claude connector's reviewed copy). The trial comes
+ * first: with the price first, an assistant's summary kept the price and dropped the trial (owner, 2026-12-15). It
+ * stays conditional ("eligible"), and always carries what it needs and what follows it. One wording: the server
+ * instructions, the tool descriptions, get_sample_audit, and the AUTH_REQUIRED and PRO_REQUIRED texts. `price` is
+ * for the descriptions' placeholder suffix (registry.ts), which is built at the fallback price.
  */
-export function trialTerms(): string {
-  return `${PRICE}; eligible new customers get a 7-day free trial — payment method required to start, no charge until the trial ends`;
+export function trialTerms(price: string = PRICE): string {
+  return `7-day free trial for eligible new customers, then ${price} — payment method required to start, no charge until the trial ends`;
 }
 
 /**

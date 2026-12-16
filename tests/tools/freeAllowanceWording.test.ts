@@ -29,7 +29,7 @@ import { getSampleAudit } from "../../src/tools/sampleAudit.js";
 import { gateKeyedTool, FREE_AUDITS_CLAUSE, FREE_MONTHLY_AUDITS, type ToolDeps } from "../../src/tools/context.js";
 import { SERVED_TOOLS, descriptionFor } from "../../src/tools/registry.js";
 import { buildInstructions } from "../../src/mcp/instructions.js";
-import { PRICE } from "../../src/tools/upgrade.js";
+import { PRICE, trialTerms } from "../../src/tools/upgrade.js";
 import { makeDeps, fixedResolution } from "../helpers.js";
 import { CHATGPT_BANNED, NEEDS_A_PLAN } from "../fixtures/planClaims.js";
 import type { WaConfig } from "../../src/config.js";
@@ -137,8 +137,8 @@ describe("the sample audit's note where free audits exist", () => {
     it(`${label}: says the allowance and what the free audits leave out, not that a real audit needs a plan`, async () => {
       for (const apiKey of [undefined, "wa_connected"]) {
         const text = await note(sampleDeps(config, { apiKey, authVia: apiKey ? "oauth" : undefined }));
-        // The Claude connector's answer states the price, after the plan it is the price of.
-        const says = config.upsellStyle === "info" ? CHATGPT_SAYS : `${CLAUSE} on ${AUD_CLAUDE}; Pro (${PRICE}) adds ${REST}`;
+        // The Claude connector's answer states the trial and the price, after the plan they are of.
+        const says = config.upsellStyle === "info" ? CHATGPT_SAYS : `${CLAUSE} on ${AUD_CLAUDE}; Pro (${trialTerms()}) adds ${REST}`;
         expect(text).toContain(`To audit a real domain, use a connected Website Auditor account: ${says}.`);
         expect(text).not.toMatch(NEEDS_A_PLAN);
         expect(text).toContain("fixed sample data for example.com");
@@ -153,8 +153,8 @@ describe("the sample audit's note where free audits exist", () => {
     expect(text).toContain(`Plans are described at ${INFO_URL}/?source=mcp .`);
   });
 
-  it("the Claude connector keeps its price, as the sample's note stated it before, and the price is Pro's", async () => {
-    expect(await note(sampleDeps(CLAUDE))).toContain(`; Pro (${PRICE}) adds ${REST}.`);
+  it("the Claude connector keeps its price, with the trial before it, and both are Pro's", async () => {
+    expect(await note(sampleDeps(CLAUDE))).toContain(`; Pro (${trialTerms()}) adds ${REST}.`);
   });
 
   it("keeps the sign-in sentence for a caller with nothing connected, and none for a member", async () => {
@@ -164,9 +164,9 @@ describe("the sample audit's note where free audits exist", () => {
 
   it("is unchanged where there are no free audits: no flag, or a pasted key", async () => {
     expect(await note(sampleDeps(CHATGPT, { flag: false }))).toContain("To audit a real domain you need a Website Auditor plan on a connected account.");
-    expect(await note(sampleDeps(CLAUDE, { flag: false }))).toContain(`To audit a real domain you need a Website Auditor subscription (${PRICE}) on a connected account.`);
+    expect(await note(sampleDeps(CLAUDE, { flag: false }))).toContain(`To audit a real domain you need a Website Auditor subscription on a connected account (${trialTerms()}).`);
     expect(await note(sampleDeps(CHATGPT, { apiKey: "wa_pasted", authVia: "key" }))).toContain("you need a Website Auditor plan and an API key");
-    expect(await note(sampleDeps(CLAUDE, { apiKey: "wa_pasted", authVia: "key" }))).toContain(`you need a Website Auditor subscription (${PRICE}) and an API key`);
+    expect(await note(sampleDeps(CLAUDE, { apiKey: "wa_pasted", authVia: "key" }))).toContain(`you need a Website Auditor subscription and an API key (${trialTerms()}).`);
   });
 });
 
@@ -310,7 +310,7 @@ describe("the first-connection AUTH_REQUIRED where free audits exist", () => {
     expect(await notConnected(CHATGPT)).toContain(`${CHATGPT_SAYS}. Plans are described at`);
     const claude = await notConnected(CLAUDE);
     // The price and the trial are Pro's, said after its name.
-    expect(claude).toContain(`${CLAUSE} on ${AUD_CLAUDE}; Pro (${PRICE}; eligible new customers get a 7-day free trial`);
+    expect(claude).toContain(`${CLAUSE} on ${AUD_CLAUDE}; Pro (7-day free trial for eligible new customers, then ${PRICE}`);
     expect(claude).toContain(`no charge until the trial ends) adds ${REST}. Plans are described at https://`);
     for (const message of [await notConnected(CHATGPT), claude]) {
       expect(message).not.toMatch(NEEDS_A_PLAN);

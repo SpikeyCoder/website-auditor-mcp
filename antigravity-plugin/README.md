@@ -23,8 +23,13 @@ returns a complete report for example.com with nothing to set up.
 3. Ask *"Check whether AI assistants recommend example.com"*, with your own
    domain.
 
-Auditing a real site needs a Website Auditor subscription. Plans and prices are
-at [website-auditor.io](https://website-auditor.io).
+## What it costs
+
+- **Free:** 3 audits a month on an account you connect through Antigravity.
+- **Pro:** more audits, competitor comparisons, growth plans and weekly tracking.
+  It starts with a **7-day free trial** for eligible new customers, then costs
+  $49/month. You add a payment method to start, and nothing is charged until the
+  trial ends. [Start at website-auditor.io](https://website-auditor.io).
 
 ## What you can run
 

@@ -88,7 +88,7 @@ export function plainName(name: unknown): string | null {
  * The reply field from the API's facts, worded for this surface. Throws for a
  * site that is not a bare host: such an answer is no offer at all.
  */
-export function buildNextStep(facts: NextStepFacts, config: Pick<WaConfig, "upsellStyle" | "toolCopy">): NextStep {
+export function buildNextStep(facts: NextStepFacts, config: Pick<WaConfig, "upsellStyle" | "toolCopy" | "freeAuditsChannel">): NextStep {
   if (typeof facts.site !== "string" || !HOST_RE.test(facts.site)) throw new Error("next_step: the site is not a host");
   const competitor = plainName(facts.competitor);
   const first = sayDay(facts.first_change_date);

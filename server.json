@@ -3,7 +3,7 @@
   "name": "io.github.SpikeyCoder/website-auditor-mcp",
   "title": "Website Auditor",
   "description": "AI visibility in ChatGPT, Gemini, Claude, Perplexity, Copilot & AI Overviews, plus site audits.",
-  "version": "1.0.33",
+  "version": "1.0.34",
   "icon": "icon.png",
   "websiteUrl": "https://website-auditor.io",
   "repository": {
@@ -15,7 +15,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "website-auditor-mcp",
-      "version": "1.0.33",
+      "version": "1.0.34",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -23,7 +23,7 @@
       "environmentVariables": [
         {
           "name": "WA_API_KEY",
-          "description": "Optional: get_sample_audit works with no key and returns a full report in the real output format. Every other tool requires a key, and minting one requires an active Website Auditor subscription ($49/month; eligible new customers get a 7-day free trial \u2014 payment method required, no charge until the trial ends) \u2014 sign up at https://api.website-auditor.io/admin_portal/?source=mcp. check_upgrade_status reports your standing with any valid key.",
+          "description": "Optional: get_sample_audit works with no key and returns a full report in the real output format. Every other tool requires a key, and minting one requires an active Website Auditor subscription (7-day free trial for eligible new customers, then $49/month \u2014 payment method required, no charge until the trial ends) \u2014 sign up at https://api.website-auditor.io/admin_portal/?source=mcp. check_upgrade_status reports your standing with any valid key.",
           "isRequired": false,
           "isSecret": true
         },

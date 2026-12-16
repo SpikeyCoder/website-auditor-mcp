@@ -355,7 +355,7 @@ describe("neutral tool copy (WA_TOOL_COPY=neutral)", () => {
     const spec = (name: string) => SERVED_TOOLS.find((s) => s.name === name)!;
     // Pinned by content, not by comparing the default to itself: an edit that
     // leaked into the full path must fail here.
-    expect(descriptionFor(spec("run_audit"), "link")).toMatch(/\$\d.*7-day free trial.*call get_sample_audit first/);
+    expect(descriptionFor(spec("run_audit"), "link")).toMatch(/7-day free trial for eligible new customers, then \$\d.*call get_sample_audit first/);
     expect(descriptionFor(spec("check_upgrade_status"), "link")).toContain('," or before suggesting an upgrade.');
     expect(descriptionFor(spec("get_sample_audit"), "link")).toContain(
       "worth subscribing to — and use it INSTEAD of refusing when no API key is configured.",
@@ -397,7 +397,7 @@ describe("neutral tool copy (WA_TOOL_COPY=neutral)", () => {
     // The paywall guidance is the "link style in paywall answers" half: when a
     // tool answers PRO_REQUIRED, its own payload states the terms.
     expect(text).toContain("PRO_REQUIRED");
-    expect(text).toMatch(/give the price, the trial/);
+    expect(text).toMatch(/give the price, the trial and its prerequisites, and where plans/);
     expect(buildInstructions("https://x.example/?source=mcp", "link", "http", true)).toMatch(/\$\d/);
   });
 

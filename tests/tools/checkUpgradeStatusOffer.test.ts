@@ -70,7 +70,7 @@ describe("a never-subscribed account on a server that may make an offer", () => 
     for (const getUpgradeOffer of [async () => { throw new Error("down"); }, async () => ({})]) {
       const { data } = await status({ getUpgradeOffer });
       expect(data.message).not.toMatch(/no free API tier/i);
-      expect(data.message).toContain("eligible new customers get a 7-day free trial");
+      expect(data.message).toContain("7-day free trial for eligible new customers, then");
       expect(data.message).toContain(`${STATUS_LINK}&plan=pro`);
     }
   });

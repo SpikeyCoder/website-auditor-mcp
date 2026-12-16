@@ -14,7 +14,7 @@ days. Nothing warns you; the versions just quietly disagree.
 | **Claude Desktop directory** (`.mcpb`) | **closed — the directory no longer accepts `.mcpb` submissions (see below)** | **Claude Desktop users who installed from the in-app directory, frozen at the last approved version** |
 | **Claude connector** (remote; directory listing pending) | **tools: deploy the Claude box (`website-auditor-mcp-claude`); listing submission pending (claude.ai/directory/manage); once approved, listing text is a listing edit + review** | **Claude users on web, Desktop and mobile who added the connector** by hand as a custom connector (the listing is not yet approved) — see docs/CLAUDE-CONNECTOR.md |
 | **ChatGPT/Codex plugin directory** | **tools: the portal's daily scan of the hosted server (deploy it); skills and listing text: the portal's release ZIP → `npm run pack:codex` → portal upload + review** | **ChatGPT and Codex users who added the listed plugin** |
-| **Antigravity Marketplace** (not submitted) | **tools: deploy `website-auditor-mcp-agents`; skills and listing text: a new `antigravity-plugin/plugin.json` version** | **nobody yet** — see docs/ANTIGRAVITY-PLUGIN.md |
+| **Antigravity Marketplace** (submitted 2026-12-15, in review) | **tools: deploy `website-auditor-mcp-agents`; skills and listing text: a new `antigravity-plugin/plugin.json` version** | **Antigravity users who installed the plugin from this repository**; the Marketplace once Google lists it — see docs/ANTIGRAVITY-PLUGIN.md |
 
 **Codex has no directory of its own for MCP servers — don't go looking for
 one.** MCP servers have no Codex submission process (verified 2026-08-10): Codex users
@@ -96,7 +96,7 @@ rather than assuming. The manual steps are kept for when something goes wrong.
 > deploys all of them: `website-auditor-mcp` (ChatGPT, `WA_UPSELL_STYLE=info`),
 > `website-auditor-mcp-claude` (Claude, `WA_AUTH_CHALLENGE=http`,
 > `WA_TOOL_COPY=neutral`) and `website-auditor-mcp-agents` (the Antigravity
-> plugin: the Claude settings without free audits). Deploying one leaves the
+> plugin: the Claude settings with its own free audits, `WA_FREE_AUDITS=antigravity`). Deploying one leaves the
 > others' users on the old build. `gcloud run deploy` keeps a service's
 > existing env, so the other commands are the same as the first with the
 > service name changed. Setup and checks: docs/CLAUDE-CONNECTOR.md and
@@ -456,3 +456,31 @@ turning the flag off.
 Turn off: `WA_FREE_AUDITS=off` there (first, or together with the API's flag:
 the texts state the allowance as fact), or the API's repository variable
 `FREE_CLAUDE_AUDITS=off` and a deploy (either one alone ends it).
+
+### The same free audit in Google Antigravity (`WA_FREE_AUDITS=antigravity`)
+
+The same audit, limits and shared allowance for an account connected through
+Google Antigravity, set only on `website-auditor-mcp-agents`. The API's flag is
+`FREE_ANTIGRAVITY_AUDITS`, which its `deploy.yml` deploys `on` unless the
+repository variable says otherwise. Order matters, because this server states
+the allowance as fact: deploy the API first, then this server's release (1.0.34
+or later) to all three services, then turn it on at once:
+
+```sh
+gcloud run services update website-auditor-mcp-agents --region us-central1 --update-env-vars WA_FREE_AUDITS=antigravity
+```
+
+People install the plugin from `main`, and its text promises the free audits. So
+merge 1.0.34 only once the API grants them, and deploy and turn it on straight
+after merging: until then this service refuses the audit the plugin promises.
+
+It takes effect only with the agents service's own shape (`src/config.ts`):
+`WA_TOOL_COPY=neutral`, `WA_LINK_CHANNEL` unset or `mcp`, and `WA_UPSELL_STYLE`
+link or unset. Check the endpoint: `initialize`'s instructions say "3 audits a
+month are free on an account connected through Google Antigravity".
+
+Unlike Claude's, this service also states the trial and the price up front, the
+trial first (`statesTermsUpFront`): in the instructions' billing paragraph, the
+descriptions of the tools that need a subscription, and the monthly cap.
+
+Turn off: `WA_FREE_AUDITS=off` there first, or together with the API's flag.

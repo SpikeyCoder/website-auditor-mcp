@@ -26,7 +26,11 @@ next to the Website Auditor server.
 
 Then call `get_sample_audit` so the user sees
 exactly what the real audit returns, and tell them what it would take to run it
-for real.
+for real: signing in is free and includes 3 audits a month. Competitor comparisons,
+growth plans and weekly tracking need Pro, which starts with a 7-day free trial for
+eligible new customers: a payment method is needed to start, and nothing is charged
+until the trial ends. Say the trial first, then the price, which `get_sample_audit`
+returns as `price`.
 
 If `get_sample_audit` is refused too, that is the same refusal: Antigravity closes
 the connection after it. Do not say the sample needs an account. Say that

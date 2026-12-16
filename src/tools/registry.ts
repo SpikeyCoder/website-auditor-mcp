@@ -12,8 +12,8 @@
 import { z } from "zod";
 import type { ZodRawShape } from "zod";
 import { OUTPUT_SCHEMAS } from "./outputSchemas.js";
-import type { ToolCopy, UpsellStyle } from "../config.js";
-import { FALLBACK_PRICE, PRICE } from "./upgrade.js";
+import { statesTermsUpFront, type FreeAuditsChannel, type ToolCopy, type UpsellStyle } from "../config.js";
+import { FALLBACK_PRICE, PRICE, trialTerms } from "./upgrade.js";
 import { FREE_AUDITS_CLAUSE, freeAllowance, freeAudience } from "./context.js";
 
 export type ToolTier = "free" | "pro";
@@ -547,7 +547,7 @@ const PHASE1_READ_TOOLS: ToolSpec[] = PHASE1_READ_TOOL_NAMES.map((name) => P1_TO
  * price lives in exactly one place.
  */
 function proSuffix(price: string): string {
-  return ` Requires a Website Auditor subscription (${price}; eligible new customers get a 7-day free trial — payment method required, no charge until the trial ends) — if the user doesn't have one, call get_sample_audit first to show them the exact output format, free and with no API key.`;
+  return ` Requires a Website Auditor subscription (${trialTerms(price)}) — if the user doesn't have one, call get_sample_audit first to show them the exact output format, free and with no API key.`;
 }
 
 /**
@@ -711,9 +711,10 @@ const NEUTRAL_TITLES: Partial<Record<string, string>> = {
 };
 
 /**
- * The three tools a free ChatGPT or Claude connector account may use on its own site
- * (WA_FREE_AUDITS=chatgpt or claude, config.freeAudits). Their description says what is
- * true then, with no price, trial or plan pitch.
+ * The three tools a free ChatGPT, Claude or Antigravity account may use on its own site
+ * (WA_FREE_AUDITS, config.freeAudits). Their description says what is true then, with no
+ * price, trial or plan pitch; the trial and the price go on the tools that need a plan, and
+ * only on Antigravity's service (statesTermsUpFront).
  */
 const FREE_AUDIT_TOOLS = new Set(["run_audit", "get_ai_visibility", "get_report"]);
 /** Of those, the two that run an audit and so count against the allowance; get_report only reads one. */
@@ -725,7 +726,7 @@ const FREE_AUDIT_RUNNERS = new Set(["run_audit", "get_ai_visibility"]);
  * the same clause on both surfaces. ChatGPT's keeps the plan-dependent-result and next_steps sentence; the Claude
  * connector's has no next_steps to describe (its free audit adds none) and no plan sentence.
  */
-function freeAuditSuffix(tool: string, style: UpsellStyle, neutral: boolean): string {
+function freeAuditSuffix(tool: string, style: UpsellStyle, neutral: boolean, channel?: FreeAuditsChannel): string {
   // "free" in a ChatGPT description, decided so it is not raised again: OpenAI's 5.1 forbids advertising "free trials,
   // discounts, or promotions" and promoting upgrades, and allows explaining what the user's current plan includes.
   // An allowance is the second: it is what the account has, as the replies and instructions that already say
@@ -739,7 +740,7 @@ function freeAuditSuffix(tool: string, style: UpsellStyle, neutral: boolean): st
   // "Requires a Website Auditor subscription" it replaces claimed it of all of them.
   const runs = FREE_AUDIT_RUNNERS.has(tool);
   const works = ` Works on a connected Website Auditor account. ${runs
-    ? `${FREE_AUDITS_CLAUSE} on ${freeAudience(style)}.`
+    ? `${FREE_AUDITS_CLAUSE} on ${freeAudience(style, channel)}.`
     : "An account with free audits can read the report of an audit it ran."}`;
   // The caveat of a free audit the model needs to pick a tool by, said alike on both (the instructions' FREE AUDITS
   // paragraph says the rest); ChatGPT's also keeps its plan-dependent-result and next_steps sentence.
@@ -755,11 +756,11 @@ function freeAuditSuffix(tool: string, style: UpsellStyle, neutral: boolean): st
  * others, so the description stays verbatim apart from it, and like theirs it is pinned by its outcome
  * (tests/tools/freeAllowanceWording.test.ts), not made to throw when the phrase it replaces is reworded.
  */
-function freeAuditEdits(tool: string, style: UpsellStyle, copy: ToolCopy): Array<[string, string]> {
+function freeAuditEdits(tool: string, style: UpsellStyle, copy: ToolCopy, channel?: FreeAuditsChannel): Array<[string, string]> {
   return tool === "get_sample_audit"
     ? [[
         " — auditing a real domain needs a subscription.",
-        `. For a real audit, ${freeAllowance(style, { neutral: copy === "neutral" })}.`,
+        `. For a real audit, ${freeAllowance(style, statesTermsUpFront(channel) ? { proTerms: trialTerms(), channel } : { neutral: copy === "neutral", channel })}.`,
       ]]
     : [];
 }
@@ -769,20 +770,22 @@ function freeAuditEdits(tool: string, style: UpsellStyle, copy: ToolCopy): Array
  * it. The priced suffix is replaced wherever it sits, not only at the end, so a
  * later transform that appends text cannot let it through on an info server.
  */
-export function descriptionFor(spec: ToolSpec, style: UpsellStyle, copy: ToolCopy = "full", freeAudits = false): string {
+export function descriptionFor(spec: ToolSpec, style: UpsellStyle, copy: ToolCopy = "full", freeAudits: boolean | FreeAuditsChannel = false): string {
+  const channel = typeof freeAudits === "string" ? freeAudits : undefined;
   // Where free audits exist (`freeAudits`) the three free-audit tools and get_sample_audit say so, on the Claude
   // connector as on ChatGPT: "Requires a Website Auditor subscription" is false for them there. Keyed on the flag
   // alone, as the ChatGPT descriptions already were, and decided so it is not raised again: config.freeAudits is
   // on only with the Claude service's own settings (link style, the claude channel, neutral copy) or the ChatGPT
   // service's, and a stdio server given those is a misconfiguration, not a surface.
   const suffix = freeAudits && FREE_AUDIT_TOOLS.has(spec.name)
-    ? freeAuditSuffix(spec.name, style, copy === "neutral")
+    ? freeAuditSuffix(spec.name, style, copy === "neutral", channel)
     : copy === "neutral"
-      ? PRO_SUFFIX_NEUTRAL[style]
+      // Antigravity's keeps the neutral sentence and adds the trial and the price (statesTermsUpFront).
+      ? statesTermsUpFront(channel) ? ` Requires a Website Auditor subscription (${trialTerms()}).` : PRO_SUFFIX_NEUTRAL[style]
       : style === "info" ? PRO_SUFFIX_INFO : proSuffix(PRICE);
   let text = spec.description.split(PRO_SUFFIX).join(suffix);
   const edits = [
-    ...(freeAudits ? freeAuditEdits(spec.name, style, copy) : []),
+    ...(freeAudits ? freeAuditEdits(spec.name, style, copy, channel) : []),
     ...(style === "info" ? INFO_EDITS[spec.name] ?? [] : []),
     ...(copy === "neutral" ? NEUTRAL_EDITS[spec.name] ?? [] : []),
   ];

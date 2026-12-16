@@ -35,8 +35,8 @@
  *
  * THE FACTS are website-auditor-api's (POST /api/mcp/upgrade-offer), asked once, bounded by
  * OFFER_TIMEOUT_MS, and every one checked here again before it is said. When they cannot be had
- * the reply is still specific to the tool ("your site"), promises no trial (its terms are
- * unknown), and keeps the sample pointer (an audit on record is unknown).
+ * the reply is still specific to the tool ("your site"), says the trial is for eligible new
+ * customers without promising this member one (generalTerms), and keeps the sample pointer (an audit on record is unknown).
  */
 import type { WaConfig } from "../config.js";
 import { isDirectoryChannel } from "../config.js";
@@ -205,7 +205,7 @@ export async function fetchOfferFacts(deps: ToolDeps, tool: string): Promise<Off
  * account's monthly cap is the other case: a directory-listed host of either kind says only what is used and when
  * it comes back (isDirectoryChannel; the cap's own wording, tests/tools/freeMonthlyCap.test.ts).
  */
-function mayPromote(config: Pick<WaConfig, "upsellStyle" | "toolCopy">, cap: boolean): boolean {
+function mayPromote(config: Pick<WaConfig, "upsellStyle" | "toolCopy" | "freeAuditsChannel">, cap: boolean): boolean {
   return cap ? !isDirectoryChannel(config) : config.upsellStyle !== "info";
 }
 
@@ -213,6 +213,11 @@ function mayPromote(config: Pick<WaConfig, "upsellStyle" | "toolCopy">, cap: boo
 export function priceSentence(): string {
   const m = /^\$(\d+)\/month$/.exec(PRICE);
   return m ? `$${m[1]} a month` : PRICE;
+}
+
+/** The terms when it is not known whether this member may start a trial: conditional, never "billed from today". */
+function generalTerms(): string {
+  return `Pro starts with a 7-day free trial for eligible new customers (card needed, no charge until the trial ends), then ${priceSentence()}.`;
 }
 
 /** The first words, and what the assistant will do once the plan is there, for a tool. */
@@ -295,8 +300,10 @@ function planSummary(opts: {
   if (!promote) return `${lead} is not included in this account's current Website Auditor plan.${allowance}`;
   const found = previewSentence(feature, site, facts);
   const terms = eligible
-    ? `Start a 7-day free trial here (card needed, no charge until ${sayDate(facts.trial_charge_date)}) and I'll ${action}.`
-    : `Pro is ${priceSentence()}, billed from today. Subscribe here and I'll ${action}.`;
+    ? `Start a 7-day free trial here (card needed, no charge until ${sayDate(facts.trial_charge_date)}, then ${priceSentence()}) and I'll ${action}.`
+    : facts.trial_eligible === false
+      ? `Pro is ${priceSentence()}, billed from today. Subscribe here and I'll ${action}.`
+      : `${generalTerms()} Start here and I'll ${action}.`;
   return `${lead} is part of Pro.${found} ${terms}${allowance}`;
 }
 
@@ -306,8 +313,10 @@ function capSummary(opts: { facts: OfferFacts; promote: boolean; eligible: boole
   if (!promote) return `The ${FREE_MONTHLY_AUDITS} free audits included this month are used; ${reset}`;
   const site = facts.site ?? "your site";
   const terms = eligible
-    ? `Start a 7-day free trial here (card needed, no charge until ${sayDate(facts.trial_charge_date)}).`
-    : `Pro is ${priceSentence()}, billed from today.`;
+    ? `Start a 7-day free trial here (card needed, no charge until ${sayDate(facts.trial_charge_date)}, then ${priceSentence()}).`
+    : facts.trial_eligible === false
+      ? `Pro is ${priceSentence()}, billed from today.`
+      : generalTerms();
   return `You've used your ${FREE_MONTHLY_AUDITS} free audits this month. ${reset} ` +
     `Pro includes up to ${PRO_DAILY_AUDITS} audits a day and weekly tracking of ${site}. ${terms}`;
 }

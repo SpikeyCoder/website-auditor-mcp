@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "website-auditor",
   "displayName": "Website Auditor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "See whether ChatGPT, Gemini, Claude and Perplexity recommend your business, then audit your site's security, speed, links and markup.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

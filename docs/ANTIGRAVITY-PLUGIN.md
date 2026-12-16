@@ -4,9 +4,9 @@
 and IDE). Google lists partner plugins in the
 [Antigravity Marketplace](https://antigravity.google/docs/marketplace/).
 
-**Status (2026-12-15): the hosted service is live, the plugin is not submitted.**
-`agents-mcp.website-auditor.io` answers in production. Submitting the form waits
-for the owner's go.
+**Status (2026-12-15): the hosted service is live, and the plugin is submitted.**
+`agents-mcp.website-auditor.io` answers in production. Google has the intake
+form and has not answered yet, so there is no listing until it says so.
 
 ## The package
 
@@ -35,18 +35,32 @@ Neither existing hosted service fits:
 - **`mcp.website-auditor.io` (ChatGPT)** asks for sign-in inside a 200 tool
   result, which is OpenAI's convention. The standard signal is a 401 with
   `WWW-Authenticate`.
-- **`claude-mcp.website-auditor.io` (Claude)** sends that 401, but also says
-  "3 audits a month are free". The API grants those only to accounts connected
-  through ChatGPT or Claude, so the promise would be false here.
+- **`claude-mcp.website-auditor.io` (Claude)** sends that 401, but its free
+  audits are for accounts connected through Claude, and its reviewed copy
+  leaves the trial and the price out of the instructions and descriptions.
 
-So this is the Claude service's setup without `WA_FREE_AUDITS`, and with
-`WA_LINK_CHANNEL=mcp`. It needs no code change. The name is not Antigravity's
+So this is the Claude service's setup with `WA_LINK_CHANNEL=mcp` and its own
+free audits, `WA_FREE_AUDITS=antigravity`. The name is not Antigravity's
 because any other client that signs in from a 401 can use the same address.
 
 Sign-in needs no change either. The authorization server supports dynamic
 client registration and accepts any `https` redirect address, so both of
 Antigravity's callbacks work (`https://antigravity.google/oauth-callback` and
 `https://antigravity.google.com/oauth/callback`).
+
+## Free audits and the trial
+
+An account connected through Google Antigravity gets the same 3 audits a month
+as one connected through ChatGPT or Claude, from one shared allowance. The API
+grants them under `FREE_ANTIGRAVITY_AUDITS`; this server offers them under
+`WA_FREE_AUDITS=antigravity`. Turning it on and the order to do it in:
+[RELEASING.md](../RELEASING.md). Any other client at this address has no free
+audits, and the copy names Google Antigravity so as not to say it does.
+
+The trial is always said before the price: told the price first, an assistant
+repeats the price and leaves the trial out. The skills name the trial and leave
+the price to the server's replies, so an installed copy cannot state an old one.
+The README does state the price; change it there when the price changes.
 
 ## The service
 
@@ -69,6 +83,7 @@ That keeps the service's env, which is:
 | `WA_AUTH_CHALLENGE` | `http` |
 | `WA_TOOL_COPY` | `neutral` |
 | `WA_LINK_CHANNEL` | `mcp` |
+| `WA_FREE_AUDITS` | `antigravity` (once 1.0.34 is deployed here) |
 | `WA_OAUTH_ISSUER` | `https://api.website-auditor.io` |
 | `WA_OAUTH_RESOURCE_URL` | `https://agents-mcp.website-auditor.io/mcp` |
 | `WA_OAUTH_SCOPES` | `audit openid email` |
@@ -107,8 +122,8 @@ sample again.
 The server is named `audit`, not `website-auditor`, because Antigravity puts
 both names in front of every tool name and drops one longer than 64 characters.
 
-## Submitting (not done)
+## Submitting (done 2026-12-15)
 
-The Marketplace takes plugins through Google's
+Do not send the form again. The Marketplace takes plugins through Google's
 [partner intake form](https://forms.gle/2EX5RFYPoJe1UgxR9), once
 `agy plugin validate` reports no errors and no warnings.

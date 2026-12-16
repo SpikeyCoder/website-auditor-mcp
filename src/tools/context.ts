@@ -2,7 +2,7 @@
  * Shared tool plumbing: dependency bundle, the normalized ToolResult union, and
  * the gating helpers that enforce auth / Pro / metering uniformly across tools.
  */
-import type { WaConfig } from "../config.js";
+import type { FreeAuditsChannel, WaConfig } from "../config.js";
 import type { WaApiClientLike } from "../api/client.js";
 import type { SubscriptionProvider, TierResolution } from "../auth/entitlements.js";
 import type { AuditCache } from "../auth/auditCache.js";
@@ -252,6 +252,12 @@ export const FREE_MONTHLY_AUDITS = 3;
 /** The audits a day Pro includes (the portal's Pro card says the same): keep them in step. */
 export const PRO_DAILY_AUDITS = 10;
 
+const FREE_AUDITS_ASSISTANT: Readonly<Record<FreeAuditsChannel, string>> = {
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  antigravity: "Google Antigravity",
+};
+
 /** The allowance as a clause, the one way every surface says it: "3 audits a month are free" (plural: tests/tools/freeAllowanceWording.test.ts pins the allowance above one). */
 export const FREE_AUDITS_CLAUSE = `${FREE_MONTHLY_AUDITS} audits a month are free`;
 
@@ -268,18 +274,18 @@ export const FREE_AUDITS_CLAUSE = `${FREE_MONTHLY_AUDITS} audits a month are fre
  *                                                    no plan named, no price, no trial.
  *   neutral (the Claude connector's descriptions    what needs a subscription: the idiom its reviewed copy
  *   and instructions, which its review reads)       already uses ("Requires a Website Auditor subscription").
- *   otherwise (a link-style answer)                 what Pro adds, with `proTerms` (a price, a trial) after
- *                                                    "Pro" where the answer states them.
+ *   otherwise (a link-style answer, and             what Pro adds, with `proTerms` (a price, a trial) after
+ *   Antigravity's copy, statesTermsUpFront)          "Pro" where the answer states them.
  * `proTerms` is shown only in the last form: the other two never state a price or a trial, and ignore it. It says
  * no site scope (own site, any site): the API decides that, and run_audit's own answer says it.
  * tests/tools/offerParity.test.ts pins that every surface says the same allowance.
  */
 export function freeAllowance(
   style: WaConfig["upsellStyle"],
-  opts: { neutral?: boolean; proTerms?: string } = {},
+  opts: { neutral?: boolean; proTerms?: string; channel?: FreeAuditsChannel } = {},
 ): string {
   const rest = "weekly tracking of a site and more";
-  const free = `${FREE_AUDITS_CLAUSE} on ${freeAudience(style)}`;
+  const free = `${FREE_AUDITS_CLAUSE} on ${freeAudience(style, opts.channel)}`;
   if (style === "info") return `${free}; ${rest} are not included in the free audits`;
   if (opts.neutral) return `${free}; ${rest} need a Website Auditor subscription`;
   return `${free}; Pro${opts.proTerms ? ` (${opts.proTerms})` : ""} adds ${rest}`;
@@ -287,22 +293,24 @@ export function freeAllowance(
 
 /**
  * Whose connection has the free audits on a service of this style: an account without a plan (a member has more),
- * connected through the assistant the service is for, "ChatGPT" on the info-style service and "Claude" on the other
- * (WA_FREE_AUDITS gives each its own channel, config.freeAuditsChannel). website-auditor-api grants them to a
- * connection made through ChatGPT or Claude and to no other client, so Cursor, Codex and a command-line client
- * that reach the same URL are not who the sentence is about, and it does not say they are. Derived from the style,
- * which is all buildInstructions and descriptionFor know of the service: loadConfig ties the channels to their
- * styles (chatgpt only with info style, claude only with link style and neutral copy), so they cannot differ.
+ * connected through the assistant the service is for (WA_FREE_AUDITS gives each its own channel, config.freeAuditsChannel).
+ * website-auditor-api grants them to a connection made through ChatGPT, Claude or Google Antigravity and to no other
+ * client, so Cursor, Codex and a command-line client that reach the same URL are not who the sentence is about, and
+ * it does not say they are. A caller that does not say which channel gets the style's own: ChatGPT on the info-style
+ * service, else Claude.
  */
-export function freeAudience(style: WaConfig["upsellStyle"]): string {
-  return `an account connected through ${style === "info" ? "ChatGPT" : "Claude"} that has no plan`;
+export function freeAudience(
+  style: WaConfig["upsellStyle"],
+  channel: FreeAuditsChannel = style === "info" ? "chatgpt" : "claude",
+): string {
+  return `an account connected through ${FREE_AUDITS_ASSISTANT[channel]} that has no plan`;
 }
 
 /**
  * Whether the free audits are the truth for the caller of this request, and so may be said to it: the server
- * offers them (config.freeAudits, only the hosted ChatGPT and Claude services) and the caller is not on a pasted
- * key, which never has them (website-auditor-api grants free audits to an OAuth connection made through ChatGPT
- * or Claude and to nothing else). A caller with nothing connected yet counts: connecting is how they get them, and
+ * offers them (config.freeAudits, only the hosted services) and the caller is not on a pasted
+ * key, which never has them (website-auditor-api grants free audits to an OAuth connection made through ChatGPT,
+ * Claude or Antigravity and to nothing else). A caller with nothing connected yet counts: connecting is how they get them, and
  * so does one whose token did not resolve (authVia "unresolved_token"), told to reconnect: a caller that returns
  * the reconnect answer first does not reach this.
  * Everywhere else (npm, stdio, the Claude desktop extension, a key) an audit does need a plan, and says so.
@@ -337,8 +345,8 @@ function freeLimitResetsAt(details: unknown): string | undefined {
  * account's current plan includes are used for now. The monthly cap names its
  * reset date, and then splits by channel: a directory-listed host
  * (isDirectoryChannel) says only where plans are described; any other channel
- * states the Pro offer and its link. That branch is also defensive: today only
- * the two hosted services run free audits, and both are directory hosts.
+ * states the Pro offer and its link. Of the hosted
+ * services, only Antigravity's is such a channel (statesTermsUpFront).
  */
 function freeAuditLimitMessage(
   config: WaConfig,
@@ -362,7 +370,7 @@ function freeAuditLimitMessage(
     }
     // Everywhere else the offer is stated, with the link the caller can follow.
     const link = upgradeUrl ? tagSite(tagSource(upgradeUrl), site, config) : upgradeLink(config, site);
-    return `${used} Website Auditor Pro includes ${PRO_DAILY_AUDITS} audits a day (${PRICE}). Upgrade to Pro: ${link} . ` + // (the space keeps the link a token of its own, as in the AUTH_REQUIRED text)
+    return `${used} Website Auditor Pro includes ${PRO_DAILY_AUDITS} audits a day (${trialTerms()}). Upgrade to Pro: ${link} . ` + // (the space keeps the link a token of its own, as in the AUTH_REQUIRED text)
       `In the meantime get_sample_audit works without a plan and shows the exact output format.`;
   }
   return `The audits included in this account's current Website Auditor plan are used for now. ` +
@@ -622,7 +630,7 @@ export async function gateKeyedTool(
               ? `${freeAllowance(deps.config.upsellStyle)}. ${plansAreDescribedAt(deps.config, site)} .`
               : `Audits also need a Website Auditor plan on the connected account. ${plansAreDescribedAt(deps.config, site)} .`)
             : (freeAllowanceApplies(deps)
-              ? `${freeAllowance(deps.config.upsellStyle, { proTerms: trialTerms() })}. ${plansAreDescribedAt(deps.config, site)} .`
+              ? `${freeAllowance(deps.config.upsellStyle, { proTerms: trialTerms(), channel: deps.config.freeAuditsChannel })}. ${plansAreDescribedAt(deps.config, site)} .`
               : `Audits also require an active subscription on the connected account (${trialTerms()}): ${upgradeUrl} .`)) +
           // Last, as a condition: the way out for the reader it is for, after
           // everything a first-time visitor needs.
