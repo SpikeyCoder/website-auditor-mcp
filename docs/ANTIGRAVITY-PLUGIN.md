@@ -4,10 +4,9 @@
 and IDE). Google lists partner plugins in the
 [Antigravity Marketplace](https://antigravity.google/docs/marketplace/).
 
-**Status (2026-12-15): built, not submitted.** The hosted service it connects to,
-`agents-mcp.website-auditor.io`, does not exist yet, so an installed copy
-cannot connect. Creating the service and submitting the form both wait for the
-owner's go.
+**Status (2026-12-15): the hosted service is live, the plugin is not submitted.**
+`agents-mcp.website-auditor.io` answers in production. Submitting the form waits
+for the owner's go.
 
 ## The package
 
@@ -49,27 +48,36 @@ client registration and accepts any `https` redirect address, so both of
 Antigravity's callbacks work (`https://antigravity.google/oauth-callback` and
 `https://antigravity.google.com/oauth/callback`).
 
-## Creating the service (not done)
+## The service
 
-1. Map `agents-mcp.website-auditor.io` to the service below with a Cloud Run
-   domain mapping, and add its DNS record in Cloudflare as DNS-only, as for
-   `claude-mcp.`.
-2. Deploy from this repository's checkout. The notes in
-   [CLAUDE-CONNECTOR.md](CLAUDE-CONNECTOR.md) on the introspection secret, the
-   service settings and the install id apply here too.
+`website-auditor-mcp-agents` on Cloud Run, created 2026-12-15 from the image the
+Claude service was running. `agents-mcp.website-auditor.io` is a Cloud Run domain
+mapping to it, with a DNS-only CNAME in Cloudflare, as for `claude-mcp.`. If the
+service is ever retired, remove the DNS record with it.
 
-   ```bash
-   grep -q '"name": "website-auditor-mcp"' package.json && gcloud run deploy website-auditor-mcp-agents --source . --region us-central1 \
-     --allow-unauthenticated --max-instances 20 --cpu-boost \
-     --set-env-vars "WA_AUTH_CHALLENGE=http,WA_TOOL_COPY=neutral,WA_LINK_CHANNEL=mcp,WA_INSTALL_ID=<new uuid>,WA_OAUTH_ISSUER=https://api.website-auditor.io,WA_OAUTH_RESOURCE_URL=https://agents-mcp.website-auditor.io/mcp,WA_OAUTH_SCOPES=audit openid email" \
-     --set-secrets "WA_OAUTH_INTROSPECTION_SECRET=<secret>:latest"
-   ```
+A release deploys it like the other two ([RELEASING.md](../RELEASING.md)), from
+this repository's checkout:
 
-3. Check it: `curl https://agents-mcp.website-auditor.io/health`, then
-   `npm run check:hosted -- --claude https://agents-mcp.website-auditor.io`,
-   which compares it with the ChatGPT service.
-4. Add it to the hosted release in [RELEASING.md](../RELEASING.md): from then
-   on a release deploys three services.
+```bash
+grep -q '"name": "website-auditor-mcp"' package.json && gcloud run deploy website-auditor-mcp-agents --source . --region us-central1
+```
+
+That keeps the service's env, which is:
+
+| Variable | Value |
+|---|---|
+| `WA_AUTH_CHALLENGE` | `http` |
+| `WA_TOOL_COPY` | `neutral` |
+| `WA_LINK_CHANNEL` | `mcp` |
+| `WA_OAUTH_ISSUER` | `https://api.website-auditor.io` |
+| `WA_OAUTH_RESOURCE_URL` | `https://agents-mcp.website-auditor.io/mcp` |
+| `WA_OAUTH_SCOPES` | `audit openid email` |
+| `WA_INSTALL_ID` | its own UUID, so telemetry separates the services |
+| `WA_OAUTH_INTROSPECTION_SECRET` | from Secret Manager |
+
+Check it with
+`npm run check:hosted -- --claude https://agents-mcp.website-auditor.io`, which
+compares it with the ChatGPT service.
 
 ## Validating
 
@@ -85,7 +93,7 @@ Sign in, then `/audit-my-site`.
 Checked 2026-12-15 with `agy` 1.5.30: strict validation passes with no errors
 and no warnings, and the plugin installs with five skills and one server. Not
 checked: a conversation and a sign-in inside Antigravity, which need a Google
-account and, for the sign-in, the live service.
+account.
 
 The server is named `audit`, not `website-auditor`, because Antigravity puts
 both names in front of every tool name and drops one longer than 64 characters.
@@ -93,5 +101,5 @@ both names in front of every tool name and drops one longer than 64 characters.
 ## Submitting (not done)
 
 The Marketplace takes plugins through Google's
-[partner intake form](https://forms.gle/2EX5RFYPoJe1UgxR9), once the service is
-live and `agy plugin validate` reports no errors and no warnings.
+[partner intake form](https://forms.gle/2EX5RFYPoJe1UgxR9), once
+`agy plugin validate` reports no errors and no warnings.

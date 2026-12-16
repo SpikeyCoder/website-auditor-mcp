@@ -14,7 +14,7 @@ days. Nothing warns you; the versions just quietly disagree.
 | **Claude Desktop directory** (`.mcpb`) | **closed — the directory no longer accepts `.mcpb` submissions (see below)** | **Claude Desktop users who installed from the in-app directory, frozen at the last approved version** |
 | **Claude connector** (remote; directory listing pending) | **tools: deploy the Claude box (`website-auditor-mcp-claude`); listing submission pending (claude.ai/directory/manage); once approved, listing text is a listing edit + review** | **Claude users on web, Desktop and mobile who added the connector** by hand as a custom connector (the listing is not yet approved) — see docs/CLAUDE-CONNECTOR.md |
 | **ChatGPT/Codex plugin directory** | **tools: the portal's daily scan of the hosted server (deploy it); skills and listing text: the portal's release ZIP → `npm run pack:codex` → portal upload + review** | **ChatGPT and Codex users who added the listed plugin** |
-| **Antigravity Marketplace** (not submitted; its hosted service is not created yet) | **once live: tools with a deploy of `website-auditor-mcp-agents`; skills and listing text with a new `antigravity-plugin/plugin.json` version** | **nobody yet** — see docs/ANTIGRAVITY-PLUGIN.md |
+| **Antigravity Marketplace** (not submitted) | **tools: deploy `website-auditor-mcp-agents`; skills and listing text: a new `antigravity-plugin/plugin.json` version** | **nobody yet** — see docs/ANTIGRAVITY-PLUGIN.md |
 
 **Codex has no directory of its own for MCP servers — don't go looking for
 one.** MCP servers have no Codex submission process (verified 2026-08-10): Codex users
@@ -92,17 +92,22 @@ rather than assuming. The manual steps are kept for when something goes wrong.
 > command with `website-auditor-mcp-claude` for the service name, guard
 > included, and the same rollback with that name.
 >
-> With the Claude connector there are TWO hosted services from the same
-> source, and a hosted release deploys both: `website-auditor-mcp` (ChatGPT,
-> `WA_UPSELL_STYLE=info`) and `website-auditor-mcp-claude` (Claude,
-> `WA_AUTH_CHALLENGE=http`, `WA_TOOL_COPY=neutral`). Deploying one leaves the
-> other's users on the old build. `gcloud run deploy` keeps a service's
-> existing env, so the second command is the same as the first with the
-> service name changed. Setup and checks: docs/CLAUDE-CONNECTOR.md.
+> There are THREE hosted services from the same source, and a hosted release
+> deploys all of them: `website-auditor-mcp` (ChatGPT, `WA_UPSELL_STYLE=info`),
+> `website-auditor-mcp-claude` (Claude, `WA_AUTH_CHALLENGE=http`,
+> `WA_TOOL_COPY=neutral`) and `website-auditor-mcp-agents` (the Antigravity
+> plugin: the Claude settings without free audits). Deploying one leaves the
+> others' users on the old build. `gcloud run deploy` keeps a service's
+> existing env, so the other commands are the same as the first with the
+> service name changed. Setup and checks: docs/CLAUDE-CONNECTOR.md and
+> docs/ANTIGRAVITY-PLUGIN.md.
 >
 > **After a hosted release, run `npm run check:hosted`** (add
-> `-- --expect <version>` for the version you just released). It asks
-> https://mcp.website-auditor.io and https://claude-mcp.website-auditor.io the
+> `-- --expect <version>` for the version you just released), then
+> `npm run check:hosted -- --claude https://agents-mcp.website-auditor.io` for
+> the third service. Each run compares two: the first https://mcp.website-auditor.io
+> and https://claude-mcp.website-auditor.io, the second https://mcp.website-auditor.io
+> and https://agents-mcp.website-auditor.io. It asks both the
 > three read-only questions a client asks first (`/health`, `initialize`,
 > `tools/list`; it calls no tool) and says whether they agree: same version,
 > the same tool names, and each answering as this server. Exit 0 they agree, 1
