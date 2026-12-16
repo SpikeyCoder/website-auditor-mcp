@@ -12,10 +12,12 @@ returns a complete report for example.com with nothing to set up.
 ## Audit your own site
 
 1. Install the plugin. There is no key to paste.
-2. Sign in with your Website Auditor account, or create one as you sign in. In
-   the Antigravity App, open **Customizations > Installed** and click
-   **Authenticate** next to the Website Auditor server. In the CLI, run
-   `/plugin`, expand **website-auditor** under Installed and choose **Sign in**.
+2. Sign in with your Website Auditor account, or create one as you sign in:
+   - **CLI:** type `/plugin` with nothing after it and press Enter. Select
+     **website-auditor** and press Enter, then move down to **Sign in...** and
+     press Enter. Finish in the browser.
+   - **App:** open **Customizations > Installed** and click **Authenticate** next
+     to the Website Auditor server.
 3. Ask *"Check whether AI assistants recommend example.com"*, with your own
    domain.
 

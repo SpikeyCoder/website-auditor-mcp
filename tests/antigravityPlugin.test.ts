@@ -25,13 +25,41 @@ const dirsIn = (path: string) =>
   readdirSync(path, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
 const skillDirs = dirsIn(join(plugin, "skills"));
 
+/** The steps as `agy` 1.5.30 shows them: "Sign in..." appears only once the plugin's row is opened. */
+const SIGN_IN_STEPS = [
+  "If the tool call is refused because the user has not signed in, start your reply",
+  "with these steps, complete and in this order. \"Open /plugin\" alone is not enough:",
+  "the sign-in option is hidden until the plugin's row is opened.",
+  "",
+  "In the Antigravity CLI:",
+  "",
+  "1. Type `/plugin` with nothing after it and press Enter.",
+  "2. Select **website-auditor** (it says \"needs sign-in\") and press Enter.",
+  "3. Press the down arrow to **Sign in...** and press Enter.",
+  "4. Sign in to Website Auditor in the browser. If the CLI asks for a code, paste",
+  "   the one the browser shows.",
+  "",
+  "In the Antigravity App: open Customizations > Installed and click Authenticate",
+  "next to the Website Auditor server.",
+].join("\n");
+
 const SIGN_IN_WORDING: [codex: string, here: string][] = [
   // The real call comes first: the server's 401 to it is what makes Antigravity offer sign-in.
   [
     "If no API key is configured, call `get_sample_audit` instead so the user sees",
-    "If the tool call is refused because the user has not signed in, tell them how to\n" +
-      "sign in (Customizations > Installed > Authenticate in the app, or `/plugin` in the\n" +
-      "CLI). Then call `get_sample_audit` so the user sees",
+    SIGN_IN_STEPS + "\n\nThen call `get_sample_audit` so the user sees",
+  ],
+  // `agy` closes the connection on that 401, so the sample can fail until a new session.
+  [
+    "what it would take to run it\nfor real.",
+    [
+      "what it would take to run it",
+      "for real.",
+      "",
+      "If `get_sample_audit` is refused too, that is the same refusal: Antigravity closes",
+      "the connection after it. Do not say the sample needs an account. Say that",
+      "`/see-sample-report` shows it without one in a new session.",
+    ].join("\n"),
   ],
   ["for example.com — no API key, no setup.", "for example.com — no account, no setup."],
   ["runs without an API key configured.", "runs before the user has signed in."],
