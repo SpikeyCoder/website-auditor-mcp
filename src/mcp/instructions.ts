@@ -61,9 +61,10 @@ import { statesTermsUpFront, type FreeAuditsChannel, type ToolCopy, type UpsellS
 // What a free account's own limit is, which every copy states word for word (as FREE_AUDITS_LEAD): a PRO_REQUIRED
 // with details.reason free_audit_limit is not a missing plan, and the plan answer given for any other does not
 // apply to it. Its message states its own facts (tools/context.ts, freeAuditLimitMessage); this says that it is the
-// answer, and when each limit clears. Every FREE AUDITS paragraph ends with it: neutral copy's (the Claude connector),
-// and the other copies' (the ChatGPT app's, and a link-style install's: there the cap's message already carries the
-// Pro offer and its link, so "the whole answer" and the offer paragraph agree). The reason is the API's own constant,
+// answer, and when each limit clears. Every FREE AUDITS paragraph ends with it: neutral copy's (the Claude connector,
+// whose cap message carries the Pro offer and its link: capStatesOffer), and the other copies' (the ChatGPT app's,
+// informational, and a link-style install's, where the cap's message also carries the offer, so "the whole answer"
+// and the offer paragraph agree). "The plan terms above" are the plan answer's, which a cap's own message replaces. The reason is the API's own constant,
 // so a rename cannot leave this describing a reason that is never sent.
 const FREE_AUDIT_LIMIT_ANSWER =
   `A PRO_REQUIRED whose details.reason is ${FREE_AUDIT_LIMIT_REASON}, whatever its details.limit, is this account's own limit, ` +

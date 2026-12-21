@@ -13,7 +13,7 @@ import type { ToolDeps } from "../../src/tools/context.js";
 
 const FACTS = { site: "acme-bakery.internal", competitor: "Rival Ovens", trial_eligible: true, trial_charge_date: "2026-12-07", free_audits_left: 0, free_audits_reset: "2026-12-01" };
 const CHATGPT = { upsellStyle: "info" as const, upsellInfoUrl: "https://website-auditor.io" };
-const CLAUDE = { toolCopy: "neutral" as const, linkChannel: "claude" as const };
+const CLAUDE = { toolCopy: "neutral" as const, linkChannel: "claude" as const, freeAuditsChannel: "claude" as const };
 
 async function call(deps: ToolDeps, name: string, args: Record<string, unknown>) {
   const server = createServer(deps);

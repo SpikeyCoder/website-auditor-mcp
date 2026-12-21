@@ -39,7 +39,7 @@
  * customers without promising this member one (generalTerms), and keeps the sample pointer (an audit on record is unknown).
  */
 import type { WaConfig } from "../config.js";
-import { isDirectoryChannel } from "../config.js";
+import { capStatesOffer } from "../config.js";
 import { FREE_AUDIT_LIMIT_REASON, allowanceNote as allowanceNoteOf, validMonthlyReset } from "../api/errors.js";
 import { PLAN_REQUIRED_REASON, FREE_MONTHLY_AUDITS, PRO_DAILY_AUDITS, type ToolDeps, type ToolResult } from "./context.js";
 import { plainName, HOST_RE } from "./nextStep.js";
@@ -202,11 +202,12 @@ export async function fetchOfferFacts(deps: ToolDeps, tool: string): Promise<Off
  * A plan boundary follows `upsellStyle`, which governs what the paywall ANSWERS say (config.ts ToolCopy): under
  * "info" (the hosted ChatGPT server) never, under "link" they state the price and the trial: the Claude
  * connector's descriptions are neutral, its answers are not (tests/http/claudeConnector.test.ts pins that). A free
- * account's monthly cap is the other case: a directory-listed host of either kind says only what is used and when
- * it comes back (isDirectoryChannel; the cap's own wording, tests/tools/freeMonthlyCap.test.ts).
+ * account's monthly cap is the other case: the hosted ChatGPT server says only what is used and when it comes back,
+ * and the Claude connector states the offer there too (capStatesOffer; the cap's own wording,
+ * tests/tools/freeMonthlyCap.test.ts).
  */
-function mayPromote(config: Pick<WaConfig, "upsellStyle" | "toolCopy" | "freeAuditsChannel">, cap: boolean): boolean {
-  return cap ? !isDirectoryChannel(config) : config.upsellStyle !== "info";
+function mayPromote(config: Pick<WaConfig, "upsellStyle" | "toolCopy" | "freeAuditsChannel" | "linkChannel">, cap: boolean): boolean {
+  return cap ? capStatesOffer(config) : config.upsellStyle !== "info";
 }
 
 /** "$49/month" as "$49 a month". */

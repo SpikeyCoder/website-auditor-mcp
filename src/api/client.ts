@@ -25,7 +25,7 @@
  *   - compareCompetitors → no dedicated comparison endpoint (the compare_competitors
  *                          tool instead fans out real runAudit calls today)
  */
-import { isDirectoryChannel, type WaConfig } from "../config.js";
+import { capStatesOffer, isDirectoryChannel, type WaConfig } from "../config.js";
 import { PAID_PLANS, type PaidPlan } from "./plans.js";
 import type {
   AiVisibilitySnapshot,
@@ -962,14 +962,18 @@ export class WaApiClient implements WaApiClientLike {
         // as the website's anonymous audit). It is a plan boundary, so it is
         // PRO_REQUIRED, which fromApiError answers with the neutral plan reply
         // and the plans link; `details.reason` tells it from "no plan". The
-        // monthly cap adds its reset date there, and, off the two directory
-        // hosts only (isDirectoryChannel), the Pro offer and its link.
+        // monthly cap adds its reset date there, and, wherever the cap may state
+        // the offer (capStatesOffer: npm/stdio, the Claude connector, Antigravity's service), the Pro offer and its link.
         if (b.code === "FREE_AUDIT_LIMIT") {
           const limit = b.reason === "cadence" ? "cadence" : b.reason === "monthly_cap" ? "monthly_cap" : "daily_cap";
           // Only that it is a real date: whether it is a plausible reset is judged once, where it is said (fromApiError).
           const resetsAt = limit === "monthly_cap" ? validInstant(b.resets_at) : undefined;
-          // The API's sentence for the monthly cap carries the Pro offer: a directory-listed host keeps its
-          // own neutral words (fromApiError words the reply; this is for any other reader of the message).
+          // The API's sentence for the monthly cap carries the Pro offer and a link this server has not checked:
+          // a directory-listed host keeps its own neutral words here (fromApiError words the reply, the offer
+          // included where capStatesOffer, with portalUpgradeUrl's checked link, tagged by capOfferLink; this is for any other reader of
+          // the message). So on the Claude connector this message is neutral while upgradeUrl is the Pro link:
+          // decided, so that on a directory host the raw message never carries the API's unchecked link
+          // (elsewhere it is the API's sentence, as before; fromApiError replaces it in every reply).
           // (Its allowance note, when the API appended one, stays: fromApiError reads it from the message.)
           const note = allowanceNote(message);
           const said = limit === "monthly_cap" && isDirectoryChannel(this.cfg)
@@ -977,9 +981,9 @@ export class WaApiClient implements WaApiClientLike {
             : message;
           return new WaApiError("PRO_REQUIRED", said, {
             status,
-            // The monthly cap's own Pro link (?plan=pro) goes only where an offer may be made; a
-            // directory-listed host keeps the plain link, which it words as information.
-            upgradeUrl: limit === "monthly_cap" && !isDirectoryChannel(this.cfg)
+            // The monthly cap's own Pro link (?plan=pro) goes only where an offer may be made; the hosted
+            // ChatGPT server keeps the plain link, which it words as information.
+            upgradeUrl: limit === "monthly_cap" && capStatesOffer(this.cfg)
               ? (portalUpgradeUrl(b.upgrade, this.cfg) ?? upgradeUrl)
               : upgradeUrl,
             details: { reason: FREE_AUDIT_LIMIT_REASON, limit, ...(resetsAt ? { resets_at: resetsAt } : {}) },
@@ -1462,8 +1466,10 @@ function portalUpgradeUrl(raw: unknown, cfg: WaConfig): string | undefined {
     const base = new URL(cfg.upgradeUrl);
     if (named.protocol !== "https:" || base.protocol !== "https:" || named.host !== base.host) return undefined;
     // The configured link, asking for the Pro paywall (?plan=pro): nothing else of the API's URL is
-    // carried, so `source` stays this server's own (an operator's, or tagSource's `mcp`).
-    base.searchParams.set("plan", "pro");
+    // carried, so `source` stays this server's own (an operator's, or the cause tagged later: capOfferLink's
+    // `mcp-limit`, or tagSource's `mcp`).
+    // An operator's own plan= is kept, as capOfferLink and tracedLink keep it.
+    if (!base.searchParams.has("plan")) base.searchParams.set("plan", "pro");
     return base.toString();
   } catch {
     return undefined;

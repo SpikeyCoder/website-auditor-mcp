@@ -4,7 +4,7 @@
  * What differs between them is what each directory lets a reply SELL, and only that: the Claude
  * connector's plan-boundary answers state the trial and price (upsellStyle "link": tests/http/
  * claudeConnector.test.ts pins it), ChatGPT's never do (info style; OpenAI plugin guidelines 5.1),
- * and a free account's monthly cap is worded neutrally on both (isDirectoryChannel). The feature,
+ * and a free account's monthly cap follows the same split (capStatesOffer). The feature,
  * the site, the competitor, the free audits left and when they come back, the link's cause and tool,
  * and the sample pointer are the same on both, for every tool. This pins that: a change that makes
  * one surface say less (or more) about the user's own situation than the other fails here.
@@ -23,7 +23,7 @@ import type { WaConfig } from "../../src/config.js";
 
 const PORTAL = "https://api.website-auditor.io/admin_portal/";
 const CHATGPT: Partial<WaConfig> = { upsellStyle: "info", upsellInfoUrl: PORTAL };
-const CLAUDE: Partial<WaConfig> = { toolCopy: "neutral", linkChannel: "claude" };
+const CLAUDE: Partial<WaConfig> = { toolCopy: "neutral", linkChannel: "claude", freeAuditsChannel: "claude" };
 
 const PRO_TOOLS = [
   "track_site", "list_tracked_sites", "get_monitoring_status", "get_changes", "untrack_site", "compare_competitors", "get_ai_visibility",
@@ -90,18 +90,24 @@ describe("a plan boundary: the same facts on ChatGPT and the Claude connector", 
   });
 });
 
-describe("the monthly cap: worded alike on both", () => {
-  it("the same sentence, the same reset day, no offer on either", async () => {
+describe("the monthly cap: the same facts on both, the offer only on the Claude connector", () => {
+  it("the same reset day; ChatGPT neutral, the Claude connector states the trial and links the Pro paywall", async () => {
     const facts = { ...WITH_AUDIT, free_audits_left: 0 };
     const gpt = await ask(CHATGPT, "run_audit", cap(), facts);
     const claude = await ask(CLAUDE, "run_audit", cap(), facts);
     expect(gpt.offer.summary).toBe("The 3 free audits included this month are used; they reset on December 1, 2026 (UTC).");
-    expect(claude.offer.summary).toBe(gpt.offer.summary);
-    for (const e of [gpt, claude]) {
-      expect(e.offer.trial_eligible).toBeNull();
-      expect(e.offer.trial_charge_date).toBeNull();
-      expect(params(e.upgrade_url).plan).toBeUndefined();
-      expect(e.message).toContain("Plans are described at");
+    expect(gpt.offer.trial_eligible).toBeNull();
+    expect(gpt.offer.trial_charge_date).toBeNull();
+    expect(params(gpt.upgrade_url).plan).toBeUndefined();
+    expect(gpt.message).toContain("Plans are described at");
+    expect(claude.offer.summary).toContain("3 free audits");
+    expect(claude.offer.summary).toContain("December 1, 2026 (UTC)");
+    expect(claude.offer.summary).toMatch(/7-day free trial/);
+    expect(claude.offer.trial_eligible).toBe(true);
+    expect(params(claude.offer.upgrade_url).plan).toBe("pro");
+    expect(params(claude.offer.upgrade_url).source).toBe("mcp-limit");
+    for (const field of ["feature", "site", "free_audits_left", "free_audits_reset"]) {
+      expect(gpt.offer[field], field).toEqual(claude.offer[field]);
     }
   });
 });
