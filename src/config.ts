@@ -280,11 +280,14 @@ export function normalizeEnvValue(raw: string | undefined): string | undefined {
 /**
  * Whether this surface is a directory-listed host (the hosted ChatGPT server,
  * `upsellStyle: "info"`, or the hosted Claude connector, `toolCopy: "neutral"`).
- * Both directories forbid in-app promotion: what they show of a plan boundary is
- * the need for a plan and where plans are described (plansAreDescribedAt), with
- * no price, no trial and no call to upgrade. Every other surface (npm/stdio, a
- * self-hosted server, and the agents service once it has Antigravity's free audits:
- * statesTermsUpFront) may state the offer.
+ * It governs the up-front copy both directories review (tool descriptions,
+ * instructions, next_step): no price, no trial and no call to upgrade there. What
+ * an ANSWER may state is decided elsewhere: a plan boundary by upsellStyle
+ * (upgradeOffer.ts mayPromote: the Claude connector states the trial, ChatGPT never
+ * does), a free account's monthly cap by capStatesOffer (api/client.ts still uses this for the cap's raw
+ * WaApiError message, which every reply replaces). Every other surface
+ * (npm/stdio, a self-hosted server, and the agents service once it has Antigravity's
+ * free audits: statesTermsUpFront) may state the offer up front too.
  */
 export function isDirectoryChannel(config: Pick<WaConfig, "upsellStyle" | "toolCopy" | "freeAuditsChannel">): boolean {
   if (statesTermsUpFront(config.freeAuditsChannel)) return false;
@@ -292,8 +295,23 @@ export function isDirectoryChannel(config: Pick<WaConfig, "upsellStyle" | "toolC
 }
 
 /**
+ * Whether a free account's monthly cap (3 audits a UTC month) may state the Pro offer and link the trial
+ * paywall. Every surface that is not directory-listed may, and so may the hosted Claude connector: its
+ * paywall answers already state the trial (upgradeOffer.ts mayPromote), and its descriptions and
+ * instructions stay neutral, which is what Anthropic's directory review reads (owner, 2026-12-21). The
+ * Claude connector is told by its shape (link style, neutral copy, the claude link channel), not by this
+ * server's free-audit flag, because the API decides on its own whether to send a cap. The hosted ChatGPT
+ * server (`upsellStyle: "info"`) keeps the cap informational: OpenAI's guidelines 5.1.
+ */
+export function capStatesOffer(config: Pick<WaConfig, "upsellStyle" | "toolCopy" | "freeAuditsChannel" | "linkChannel">): boolean {
+  return !isDirectoryChannel(config)
+    || (config.upsellStyle === "link" && config.toolCopy === "neutral" && config.linkChannel === "claude");
+}
+
+/**
  * Whether a neutral-copy service still states the trial and the price up front (in its instructions and
- * tool descriptions) and in a spent allowance. Only Antigravity's: its published plugin rules, read
+ * tool descriptions) and in a spent allowance. Only Antigravity's (the Claude connector states them in a
+ * spent monthly allowance too, but not up front: capStatesOffer): its published plugin rules, read
  * 2026-12-15, have nothing against it, where OpenAI's and Anthropic's reviews do, and without it the
  * plugin read as if there were no trial (owner, 2026-12-15). The rest of neutral copy stays: it
  * describes the tools and does not direct the model.

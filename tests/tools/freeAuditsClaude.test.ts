@@ -29,7 +29,7 @@ const CLAUDE_ENV = { WA_FREE_AUDITS: "claude", WA_AUTH_CHALLENGE: "http", WA_TOO
 function claudeDeps(over: { freeAudit?: boolean; flag?: boolean; authVia?: ToolDeps["authVia"]; client?: Record<string, unknown> } = {}): ToolDeps {
   const deps = makeDeps({
     subscriptions: fixedResolution({ tier: "free", verified: true, ...(over.freeAudit === false ? {} : { freeAudit: true }) }),
-    config: { upsellStyle: "link", toolCopy: "neutral", linkChannel: "claude", freeAudits: over.flag ?? true },
+    config: { upsellStyle: "link", toolCopy: "neutral", linkChannel: "claude", freeAudits: over.flag ?? true, ...((over.flag ?? true) ? { freeAuditsChannel: "claude" as const } : {}) },
     client: { runAudit: vi.fn(async () => ({ runId: "run1", report: reachableReport(), raw: {} })), ...(over.client ?? {}) } as never,
   });
   return { ...deps, transport: "http", authVia: "authVia" in over ? over.authVia : "oauth" };

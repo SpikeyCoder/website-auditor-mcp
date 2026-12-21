@@ -43,7 +43,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 const PORTAL = "https://api.website-auditor.io/admin_portal/";
 const INFO: Partial<WaConfig> = { upsellStyle: "info", upsellInfoUrl: "https://website-auditor.io" };
-const CLAUDE: Partial<WaConfig> = { toolCopy: "neutral", linkChannel: "claude" };
+const CLAUDE: Partial<WaConfig> = { toolCopy: "neutral", linkChannel: "claude", freeAuditsChannel: "claude" };
 
 function deps(over: { facts?: unknown; config?: Partial<WaConfig>; getUpgradeOffer?: (...a: any[]) => Promise<any> } = {}) {
   const getUpgradeOffer = vi.fn(over.getUpgradeOffer ?? (async () => ({ offer: over.facts === undefined ? FACTS : over.facts })));
@@ -278,7 +278,7 @@ describe("the preview: what the last audit found, beside what was blocked", () =
     expect(same.offer.summary).toContain("In your last audit");
   });
 
-  it("is not said on the monthly cap, on ChatGPT (info style), or where the Claude connector's cap is neutral", async () => {
+  it("is not said on the monthly cap (the Claude connector's included), or on ChatGPT (info style)", async () => {
     const cap = await replyFor("run_audit", monthlyCap(), { facts: { ...WITH_PREVIEW, free_audits_left: 0, free_audits_reset: "2026-12-01" } });
     expect(cap.offer.summary).not.toContain("In your last audit");
     expect(cap.offer.preview).toBeNull();
@@ -548,7 +548,7 @@ describe("the link", () => {
   });
 });
 
-describe("the Claude connector: neutral descriptions, answers by upsellStyle (link), the monthly cap neutral", () => {
+describe("the Claude connector: neutral descriptions, answers by upsellStyle (link), the monthly cap with the offer", () => {
   it("a plan boundary states the offer as any link-style server does, tagged and with the Pro paywall request", async () => {
     const { offer, error } = await replyFor("track_site", planRequired(), { config: CLAUDE });
     expect(offer.summary).toContain("Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month)");
@@ -556,12 +556,20 @@ describe("the Claude connector: neutral descriptions, answers by upsellStyle (li
     expect(offer.trial_eligible).toBe(true);
   });
 
-  it("the monthly cap says what is used and when it comes back, with no offer and no Pro paywall request", async () => {
+  it("the monthly cap says what is used and when it comes back, then the trial, with the Pro paywall request", async () => {
     const { offer, error } = await replyFor("run_audit", monthlyCap(), { facts: { ...FACTS, free_audits_left: 0, free_audits_reset: "2026-12-01" }, config: CLAUDE });
+    expect(offer.summary).toContain("December 1, 2026 (UTC)");
+    expect(offer.summary).toContain("Start a 7-day free trial here (card needed, no charge until December 7, 2026, then $49 a month)");
+    expect(offer.trial_eligible).toBe(true);
+    expect(offer.trial_charge_date).toBe("2026-12-07");
+    expect(error.upgrade_url).toContain("plan=pro");
+    expect(error.upgrade_url).toContain("source=mcp-limit");
+    expect(error.message).not.toContain("Plans are described at");
+  });
+  it("neutral copy on another channel (the agents service without Antigravity's free audits) keeps the cap information", async () => {
+    const { offer, error } = await replyFor("run_audit", monthlyCap(), { facts: { ...FACTS, free_audits_left: 0, free_audits_reset: "2026-12-01" }, config: { toolCopy: "neutral" } });
     expect(offer.summary).toBe("The 3 free audits included this month are used; they reset on December 1, 2026 (UTC).");
     expect(offer.trial_eligible).toBeNull();
-    expect(offer.trial_charge_date).toBeNull();
     expect(error.upgrade_url).not.toContain("plan=pro");
-    expect(error.message).toContain("Plans are described at");
   });
 });

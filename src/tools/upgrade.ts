@@ -169,6 +169,23 @@ export function tagSource(rawUrl: string): string {
 }
 
 /**
+ * A link tagged with what caused the click (tracedLink's tagging, shared): `source=<cause>` when it carries no
+ * source, else the cause beside it as `from=`, replacing any `from` (a configured or channel source is kept); when
+ * the source already is the cause, any `from` is dropped. Idempotent; a link that is not a URL is returned as it was.
+ */
+export function tagCause(rawUrl: string, cause: LinkCause): string {
+  try {
+    const url = new URL(rawUrl);
+    if (!url.searchParams.has("source")) url.searchParams.set("source", cause);
+    else if (url.searchParams.get("source") !== cause) url.searchParams.set("from", cause);
+    else url.searchParams.delete("from"); // the source is the cause: an older `from` would credit the click elsewhere
+    return url.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+/**
  * What caused a click on an upgrade link: the source it carries, so a signup can be traced to its cause.
  * `mcp-nudge` is reserved for the in-assistant trial nudge: that field carries no link today, so nothing builds one.
  */
@@ -203,9 +220,9 @@ export function tracedLink(
   } catch {
     return base;
   }
-  url.searchParams.set(url.searchParams.has("source") ? "from" : "source", cause);
-  url.searchParams.set("tool", tool);
-  const sited = new URL(tagSite(url.toString(), site, config));
+  const caused = new URL(tagCause(url.toString(), cause));
+  caused.searchParams.set("tool", tool);
+  const sited = new URL(tagSite(caused.toString(), site, config));
   // Never under "info" style, whatever the caller asks: that surface links an informational page, not the Pro paywall.
   if (plan && config.upsellStyle !== "info" && !sited.searchParams.has("plan")) sited.searchParams.set("plan", "pro");
   return sited.toString();

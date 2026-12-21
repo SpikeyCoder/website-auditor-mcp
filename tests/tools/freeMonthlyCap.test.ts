@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { runAudit } from "../../src/tools/runAudit.js";
 import type { ToolDeps } from "../../src/tools/context.js";
-import { loadConfig, isDirectoryChannel } from "../../src/config.js";
+import { loadConfig, isDirectoryChannel, capStatesOffer } from "../../src/config.js";
 import { WaApiError, FREE_AUDIT_LIMIT_REASON } from "../../src/api/errors.js";
 import { WaApiClient } from "../../src/api/client.js";
 import { trialTerms } from "../../src/tools/upgrade.js";
@@ -43,7 +43,9 @@ function depsFor(config: Record<string, unknown>, error: WaApiError): ToolDeps {
 }
 
 const CHATGPT = { upsellStyle: "info", upsellInfoUrl: INFO };
-const CLAUDE = { upsellStyle: "link", toolCopy: "neutral", linkChannel: "claude" };
+// As loadConfig builds the hosted Claude service. Its shape (link style, neutral copy, the claude link channel) is
+// what lets the cap state the offer (capStatesOffer); freeAuditsChannel only mirrors loadConfig.
+const CLAUDE = { upsellStyle: "link", toolCopy: "neutral", linkChannel: "claude", freeAuditsChannel: "claude" };
 const NPM = { upsellStyle: "link" };
 
 describe("the hosted services are the directory hosts", () => {
@@ -65,15 +67,23 @@ describe("the hosted services are the directory hosts", () => {
     }
     expect(enabled).toBeGreaterThanOrEqual(1); // the loop checked something
   });
-  it("a hosted Claude service, built from its real config, words the cap as information", async () => {
+  it("a hosted Claude service, built from its real config, states the offer at the cap; hosted ChatGPT does not", async () => {
     const config = loadConfig({ WA_FREE_AUDITS: "claude", WA_AUTH_CHALLENGE: "http", WA_TOOL_COPY: "neutral", WA_LINK_CHANNEL: "claude" });
-    const res = await runAudit({ domain: "acme.com" }, depsFor({ upsellStyle: config.upsellStyle, toolCopy: config.toolCopy, linkChannel: config.linkChannel }, limited("monthly_cap")));
-    expect(!res.ok && res.error.message).not.toMatch(PROMO);
+    expect(capStatesOffer(config)).toBe(true);
+    expect(capStatesOffer(loadConfig({ WA_FREE_AUDITS: "chatgpt", WA_UPSELL_STYLE: "info" }))).toBe(false);
+    expect(capStatesOffer(loadConfig({}))).toBe(true);
+    // The Claude connector is told by its shape, not by this server's free-audit flag: the API decides on its own.
+    expect(capStatesOffer(loadConfig({ WA_TOOL_COPY: "neutral", WA_LINK_CHANNEL: "claude" }))).toBe(true);
+    // Neutral copy on another channel (the agents service without Antigravity's free audits) stays informational.
+    expect(capStatesOffer(loadConfig({ WA_TOOL_COPY: "neutral" }))).toBe(false);
+    const res = await runAudit({ domain: "acme.com" }, depsFor({ upsellStyle: config.upsellStyle, toolCopy: config.toolCopy, linkChannel: config.linkChannel, freeAuditsChannel: config.freeAuditsChannel }, limited("monthly_cap")));
+    expect(!res.ok && res.error.message).toMatch(PROMO);
+    expect(!res.ok && res.error.message).toContain(`Website Auditor Pro includes 10 audits a day (${trialTerms()}).`);
   });
 });
 
-describe("the monthly cap on a directory-listed host: information only", () => {
-  for (const [name, config] of [["hosted ChatGPT (info style)", CHATGPT], ["the Claude connector (neutral copy)", CLAUDE]] as const) {
+describe("the monthly cap on the hosted ChatGPT server: information only", () => {
+  for (const [name, config] of [["hosted ChatGPT (info style)", CHATGPT]] as const) {
     it(`${name}: the month's wording and where plans are described, with no price, trial or call to upgrade`, async () => {
       const res = await runAudit({ domain: "acme.com" }, depsFor(config, limited("monthly_cap", PORTAL)));
       expect(res.ok).toBe(false);
@@ -123,9 +133,48 @@ describe("the monthly cap on every other channel: the Pro offer", () => {
     expect(res.error.message).toContain("site=acme.com");
     expect(res.error.upgrade_url).toContain("plan=pro");
   });
-  it("falls back to the configured upgrade link when the API named none", async () => {
-    const res = await runAudit({ domain: "acme.com" }, depsFor({ ...NPM, upgradeUrl: "https://portal.example/" }, limited("monthly_cap", "https://portal.example/")));
-    expect(!res.ok && res.error.message).toContain("Upgrade to Pro: https://portal.example/?source=mcp .");
+  it("falls back to the configured upgrade link when the API named none, asking for the Pro paywall", async () => {
+    const res = await runAudit({ domain: "acme.com" }, depsFor({ ...NPM, upgradeUrl: PORTAL }, limited("monthly_cap", PORTAL)));
+    expect(!res.ok && res.error.message).toContain(`Upgrade to Pro: ${PORTAL}?source=mcp-limit&plan=pro&site=acme.com .`);
+  });
+  it("the reply's text and its upgrade_url carry the same link", async () => {
+    for (const config of [NPM, CLAUDE]) {
+      const res = await runAudit({ domain: "acme.com" }, depsFor(config, limited("monthly_cap", PORTAL)));
+      if (res.ok) throw new Error("expected an error");
+      expect(res.error.upgrade_url, JSON.stringify(config)).toContain("source=mcp-limit");
+      expect(res.error.message, JSON.stringify(config)).toContain(`Upgrade to Pro: ${res.error.upgrade_url} .`);
+    }
+  });
+  it("the Claude connector: states what Pro includes and the trial, with the API's Pro link, its own source kept", async () => {
+    const res = await runAudit({ domain: "acme.com" }, depsFor(CLAUDE, limited("monthly_cap", PRO_URL)));
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.code).toBe("PRO_REQUIRED");
+    expect(res.error.message).toContain(`The 3 free audits included this month are used; they reset on ${RESET_DATE} (UTC).`);
+    expect(res.error.message).toContain(`Website Auditor Pro includes 10 audits a day (${trialTerms()}).`);
+    expect(res.error.message).toContain("plan=pro");
+    expect(res.error.message).toContain("source=claude");
+    expect(res.error.message).toContain("from=mcp-limit");
+    expect(res.error.message).toContain("site=acme.com");
+    expect(res.error.upgrade_url).toContain("plan=pro");
+  });
+  it("an operator's from= gives way to the cause; its source is kept", async () => {
+    const from = `${PORTAL}?source=partner&from=newsletter`;
+    const res = await runAudit({ domain: "acme.com" }, depsFor({ ...NPM, upgradeUrl: from }, limited("monthly_cap", from)));
+    expect(!res.ok && res.error.upgrade_url).toContain("source=partner");
+    expect(!res.ok && res.error.upgrade_url).toContain("from=mcp-limit");
+    expect(!res.ok && res.error.upgrade_url).not.toContain("newsletter");
+  });
+  it("a link whose source is already the cause drops an older from=", async () => {
+    const own = `${PORTAL}?source=mcp-limit&from=newsletter`;
+    const res = await runAudit({ domain: "acme.com" }, depsFor({ ...NPM, upgradeUrl: own }, limited("monthly_cap", own)));
+    expect(!res.ok && res.error.upgrade_url).toContain("source=mcp-limit");
+    expect(!res.ok && res.error.upgrade_url).not.toContain("from=");
+  });
+  it("the cause is tagged once: a link already carrying it is not tagged again", async () => {
+    const res = await runAudit({ domain: "acme.com" }, depsFor(NPM, limited("monthly_cap", `${PORTAL}?plan=pro&source=mcp-limit`)));
+    expect(!res.ok && res.error.message).toContain("source=mcp-limit");
+    expect(!res.ok && res.error.message).not.toContain("from=");
   });
   it("the other limits are unchanged on npm: the daily cap is still not an offer", async () => {
     const res = await runAudit({ domain: "acme.com" }, depsFor(NPM, limited("daily_cap")));
@@ -153,7 +202,9 @@ describe("the client reads the API's 429", () => {
     const gpt = await mk({ WA_UPSELL_STYLE: "info" }, body()).runAudit({ domain: "acme.com" }).catch((e) => e);
     expect(gpt.upgradeUrl).toBe(PORTAL);
     const claude = await mk({ WA_TOOL_COPY: "neutral", WA_LINK_CHANNEL: "claude" }, body()).runAudit({ domain: "acme.com" }).catch((e) => e);
-    expect(claude.upgradeUrl).toBe(PORTAL);
+    expect(claude.upgradeUrl).toBe(`${PORTAL}?plan=pro`);
+    const agents = await mk({ WA_TOOL_COPY: "neutral" }, body()).runAudit({ domain: "acme.com" }).catch((e) => e);
+    expect(agents.upgradeUrl).toBe(PORTAL);
     expect(JSON.stringify([gpt.details, claude.details])).not.toContain("plan=pro");
   });
   it("uses the API's link only on the configured portal host over https, and a reset that is an instant", async () => {
@@ -206,11 +257,11 @@ describe("the client reads the API's 429", () => {
       expect(e.details).toEqual({ reason: FREE_AUDIT_LIMIT_REASON, limit: "monthly_cap" });
     }
   });
-  it("a hand-built error with the Pro link, on a directory host, keeps the plain link", async () => {
-    for (const config of [CHATGPT, CLAUDE]) {
-      const res = await runAudit({ domain: "acme.com" }, depsFor(config, limited("monthly_cap", PRO_URL)));
-      expect(!res.ok && res.error.upgrade_url, JSON.stringify(config)).not.toMatch(/plan=pro/);
-    }
+  it("a hand-built error with the Pro link keeps the plain link on hosted ChatGPT, the Pro link on the Claude connector", async () => {
+    const gpt = await runAudit({ domain: "acme.com" }, depsFor(CHATGPT, limited("monthly_cap", PRO_URL)));
+    expect(!gpt.ok && gpt.error.upgrade_url).not.toMatch(/plan=pro/);
+    const claude = await runAudit({ domain: "acme.com" }, depsFor(CLAUDE, limited("monthly_cap", PRO_URL)));
+    expect(!claude.ok && claude.error.upgrade_url).toMatch(/plan=pro/);
   });
   it("a reset on a limit that has none is not kept, hand-built or not", async () => {
     for (const limit of ["cadence", "daily_cap"]) {

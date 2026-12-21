@@ -32,7 +32,7 @@ box can't simply be reused:
 |---|---|---|
 | URL / `resource` | `https://mcp.website-auditor.io/mcp` | `https://claude-mcp.website-auditor.io/mcp` |
 | Sign-in signal (`WA_AUTH_CHALLENGE`) | `result`: a 200 `AUTH_REQUIRED` carrying `_meta["mcp/www_authenticate"]` | `http`: a **401 + `WWW-Authenticate`** before the tool runs |
-| Paywall answers (`WA_UPSELL_STYLE`) | `info`: no price or trial (OpenAI rules) | `link`: the $49/month price, the trial and its terms |
+| Paywall answers (`WA_UPSELL_STYLE`) | `info`: no price or trial (OpenAI rules), the free monthly cap included | `link`: the $49/month price, the trial and its terms, the free monthly cap included (with the `?plan=pro` link: `capStatesOffer`) |
 | Tool descriptions (`WA_TOOL_COPY`) | `full` (under `info`, already free of any price) | `neutral`: "Requires a Website Auditor subscription." (with free audits on, `run_audit` and `get_ai_visibility` say "3 audits a month are free" instead, `get_report` says what an account with free audits can read, and `get_sample_audit` says what a real audit has: RELEASING.md) |
 | Dashboard link tag (`WA_LINK_CHANNEL`) | `chatgpt` | `claude` |
 

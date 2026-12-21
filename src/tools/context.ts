@@ -8,9 +8,9 @@ import type { SubscriptionProvider, TierResolution } from "../auth/entitlements.
 import type { AuditCache } from "../auth/auditCache.js";
 import type { ErrorCode } from "../api/errors.js";
 import { WaApiError, isKeyRejection, FREE_AUDIT_LIMIT_REASON, validMonthlyReset, allowanceNote as allowanceNoteOf } from "../api/errors.js";
-import { isDirectoryChannel } from "../config.js";
+import { capStatesOffer } from "../config.js";
 import { isPro } from "../auth/entitlements.js";
-import { upgradeLink, tagSource, tagSite, siteHostname, PRICE, plansAreDescribedAt, trialTerms } from "./upgrade.js";
+import { upgradeLink, tagSource, tagSite, tagCause, siteHostname, PRICE, plansAreDescribedAt, trialTerms } from "./upgrade.js";
 import { oauthEnabled, wwwAuthenticateChallenge } from "../auth/oauth.js";
 import type { EventSink } from "../telemetry/events.js";
 
@@ -343,10 +343,11 @@ function freeLimitResetsAt(details: unknown): string | undefined {
  * boundary (info style, the page OpenAI already reviewed; the portal on the
  * Claude connector), worded for what is true of an audit: the audits this
  * account's current plan includes are used for now. The monthly cap names its
- * reset date, and then splits by channel: a directory-listed host
- * (isDirectoryChannel) says only where plans are described; any other channel
- * states the Pro offer and its link. Of the hosted
- * services, only Antigravity's is such a channel (statesTermsUpFront).
+ * reset date, and then splits by channel (capStatesOffer): info style (the
+ * hosted ChatGPT server), and neutral copy off the claude link channel without
+ * Antigravity's free audits, say only where plans are described; npm/stdio, the
+ * hosted Claude connector and Antigravity's service state the Pro offer and its
+ * link.
  */
 function freeAuditLimitMessage(
   config: WaConfig,
@@ -362,20 +363,42 @@ function freeAuditLimitMessage(
   if (limit === "monthly_cap") {
     const used = `The ${FREE_MONTHLY_AUDITS} free audits included this month are used; ` +
       `they reset ${resetsAt ? `on ${formatUtcDate(resetsAt)} (UTC)` : "at the start of next month (UTC)"}.`;
-    // A directory-listed host (ChatGPT's info style, Claude's neutral copy) says what is true and where
-    // plans are described, and nothing more: both directories forbid in-app promotion.
-    if (isDirectoryChannel(config)) {
+    // The hosted ChatGPT server (info style) says what is true and where plans are described, and nothing
+    // more: OpenAI's guidelines forbid in-app promotion. The Claude connector states the offer (capStatesOffer).
+    if (!capStatesOffer(config)) {
       return `${used} ${plansAreDescribedAt(config, site)}. ` +
         `In the meantime get_sample_audit works without a plan and shows the exact output format.`;
     }
-    // Everywhere else the offer is stated, with the link the caller can follow.
-    const link = upgradeUrl ? tagSite(tagSource(upgradeUrl), site, config) : upgradeLink(config, site);
+    // Everywhere else the offer is stated, with the link the caller can follow: fromApiError passes its capOfferLink,
+    // the same link as the reply's upgrade_url; a caller that passes none still gets the offer, on the configured link.
+    const link = upgradeUrl ?? capOfferLink(config, site);
     return `${used} Website Auditor Pro includes ${PRO_DAILY_AUDITS} audits a day (${trialTerms()}). Upgrade to Pro: ${link} . ` + // (the space keeps the link a token of its own, as in the AUTH_REQUIRED text)
       `In the meantime get_sample_audit works without a plan and shows the exact output format.`;
   }
   return `The audits included in this account's current Website Auditor plan are used for now. ` +
     `${plansAreDescribedAt(config, site)}. ` +
     `In the meantime get_sample_audit works without a plan and shows the exact output format.`;
+}
+
+/**
+ * The monthly cap's offer link, where the cap states the offer (capStatesOffer): the API's Pro link, else the
+ * configured one, asking for the Pro paywall (plan=pro, unless the link names a plan of its own: an operator's choice,
+ * kept as tracedLink keeps it) and tagged with its cause (mcp-limit) exactly as tracedLink
+ * builds the offer's own upgrade_url, so a checkout from a spent allowance can be told from one any other link
+ * brought. fromApiError does not know the tool, so this fallback carries no tool= (withUpgradeOffer, which every
+ * served tool's reply passes through, replaces it with the traced link that does). The reply's text and its
+ * upgrade_url carry this same link.
+ */
+function capOfferLink(config: WaConfig, site?: string, apiLink?: string): string {
+  let base = tagCause(apiLink ?? config.upgradeUrl, "mcp-limit");
+  try {
+    const u = new URL(base);
+    if (!u.searchParams.has("plan")) u.searchParams.set("plan", "pro");
+    base = u.toString();
+  } catch {
+    /* not a URL: used as it is */
+  }
+  return tagSite(base, site, config);
 }
 
 /**
@@ -527,8 +550,9 @@ export function fromApiError(
     const wouldCarryLink = e.upgradeUrl !== undefined || attachUpgrade;
     const freeLimit = (e.details as { reason?: unknown } | undefined)?.reason === FREE_AUDIT_LIMIT_REASON;
     const limitKind = freeLimit ? freeLimitKind(e.details) : undefined;
-    // A directory-listed host never carries the Pro paywall link (plan=pro), however the error was built.
-    const offered = e.upgradeUrl !== undefined && limitKind === "monthly_cap" && isDirectoryChannel(config)
+    // Where the cap is informational (the hosted ChatGPT server: capStatesOffer), the reply never carries the Pro
+    // paywall link (plan=pro), however the error was built.
+    const offered = e.upgradeUrl !== undefined && limitKind === "monthly_cap" && !capStatesOffer(config)
       ? withoutProPlan(e.upgradeUrl, config.upgradeUrl)
       : e.upgradeUrl;
     const target =
@@ -547,11 +571,15 @@ export function fromApiError(
     const resetsAt = limitKind === "monthly_cap" ? freeLimitResetsAt(e.details) : undefined;
     // A free audit's own limit is worded here, not by the API's sentence (which
     // cannot tell the limits apart): "used for now", "wait a minute" for the
-    // rhythm check, and for the monthly cap its reset date (and, off the two
-    // directory hosts, the Pro offer: freeAuditLimitMessage).
+    // rhythm check, and for the monthly cap its reset date (and, wherever
+    // capStatesOffer, the Pro offer: freeAuditLimitMessage).
     const withNote = (m: string) => m + (allowanceNote ? ` ${allowanceNote}` : "");
+    // Where the monthly cap states the offer, its text and its upgrade_url carry one link.
+    const capLink = e.code === "PRO_REQUIRED" && limitKind === "monthly_cap" && capStatesOffer(config)
+      ? capOfferLink(config, site, e.upgradeUrl)
+      : undefined;
     const message = e.code === "PRO_REQUIRED" && freeLimit
-      ? withNote(freeAuditLimitMessage(config, site, limitKind, resetsAt, e.upgradeUrl))
+      ? withNote(freeAuditLimitMessage(config, site, limitKind, resetsAt, capLink))
       : config.upsellStyle === "info" && e.code === "PRO_REQUIRED"
         ? withNote(planNotIncludedMessage(config, site))
         : e.message;
@@ -563,7 +591,7 @@ export function fromApiError(
       details = rest;
     }
     return err(e.code, message, {
-      upgrade_url: target === undefined ? undefined : tagSite(tagSource(target), site, config),
+      upgrade_url: capLink ?? (target === undefined ? undefined : tagSite(tagSource(target), site, config)),
       details,
     });
   }
