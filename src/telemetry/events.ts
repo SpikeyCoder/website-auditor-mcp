@@ -38,6 +38,9 @@ export interface ToolCallEvent {
   success: boolean;
   error_code?: string;
   duration_ms: number;
+  /** Whether the reply carried a `weekly_changes` block (tools/weeklyChanges.ts).
+   *  Absent on events from builds predating the field. */
+  weekly_changes_attached?: boolean;
   /** See SessionInitEvent.transport. */
   transport?: "stdio" | "http";
 }

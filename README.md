@@ -330,8 +330,9 @@ Website Auditor API. Your API key is held only in your MCP client's
 configuration (in Claude Desktop it is stored in the OS keychain and injected as
 an environment variable); it is never written to the bundle or logged.
 
-Anonymous, aggregate usage telemetry (which tool ran, success/failure, latency —
-no domains, no keys, no personal data) may be emitted to improve the service, and
+Anonymous, aggregate usage telemetry (which tool ran, success/failure, latency,
+whether the reply carried a `weekly_changes` summary of tracked sites, not what
+it said — no domains, no keys, no personal data) may be emitted to improve the service, and
 can be disabled entirely by setting `WA_METRICS_DISABLED=1`. Installed as a
 desktop extension, the same opt-out is a **"Disable anonymous usage telemetry"**
 checkbox in the extension's settings.

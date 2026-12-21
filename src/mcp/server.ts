@@ -161,6 +161,11 @@ function errorCodeOf(result: ToolResult<unknown>): string | undefined {
   return result.ok ? undefined : result.error.code;
 }
 
+/** Whether the reply made from `result` carries a `weekly_changes` block, for tool_call telemetry. */
+function carriesWeeklyChanges(result: ToolResult<unknown>): boolean {
+  return result.ok && (result.data as { weekly_changes?: unknown } | null | undefined)?.weekly_changes !== undefined;
+}
+
 /**
  * Belt-and-braces guard around emission. EventSink.emit is fire-and-forget by
  * contract, but we also defend against a sink that throws synchronously so a
@@ -301,6 +306,8 @@ export function createServer(deps: ToolDeps): McpServer {
           error_code: errorCodeOf(result),
           duration_ms: Date.now() - startedAt,
           transport: deps.transport,
+          // Read from the result this reply is made from, so it says what was returned.
+          weekly_changes_attached: carriesWeeklyChanges(result),
         });
         return toCallResult(result);
       },
