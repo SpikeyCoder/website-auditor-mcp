@@ -25,7 +25,8 @@ import { trackSite } from "../../src/tools/trackSite.js";
 import { WaApiError } from "../../src/api/errors.js";
 import { OUTPUT_SCHEMAS } from "../../src/tools/outputSchemas.js";
 import type { MonitoringSite, MonitoringStatus } from "../../src/api/types.js";
-import { fixedResolution, makeDeps } from "../helpers.js";
+import { fixedResolution, makeDeps, RecordingEventSink } from "../helpers.js";
+import type { ToolCallEvent } from "../../src/telemetry/events.js";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -1030,5 +1031,62 @@ describe("round 17: body deadline, unparsable dates, refusals", () => {
     await weeklyChangesField(timedOut);
     await call(timedOut);
     expect(weeklyChangesCacheSize()).toBe(0);
+  });
+});
+
+describe("tool_call telemetry says whether the reply carried weekly_changes", () => {
+  const FIVE = ["run_audit", "get_ai_visibility", "get_report", "get_recommendations", "check_upgrade_status"];
+  const argsFor = (name: string) => (name === "check_upgrade_status" ? {} : { domain: "example.com" });
+  const tracked = async () => status(site("other.com"));
+
+  /** deps() whose check_upgrade_status read says the same as its subscription does. */
+  const asResolved = (resolution: typeof trial | typeof paid, read: () => Promise<MonitoringStatus>) => {
+    const d = deps(resolution, read);
+    d.client.getSubscription = vi.fn(async () => ({ tier: "pro" as const, status: resolution === trial ? "trialing" : "active" }));
+    return d;
+  };
+
+  async function calls(d: ReturnType<typeof makeDeps>, names: string[]) {
+    const sink = new RecordingEventSink();
+    d.events = sink;
+    const server = createServer(d);
+    const client = new Client({ name: "t", version: "0" });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(st), client.connect(ct)]);
+    const out: { name: string; attached: boolean | undefined; inReply: boolean; isError: boolean }[] = [];
+    for (const name of names) {
+      const res = await client.callTool({ name, arguments: argsFor(name) });
+      const event = sink.events.filter((e): e is ToolCallEvent => e.event_type === "tool_call").at(-1)!;
+      const text = (res.content as { text: string }[])[0].text;
+      out.push({ name, attached: event.weekly_changes_attached, inReply: text.includes('"weekly_changes"'), isError: res.isError === true });
+    }
+    await client.close();
+    return out;
+  }
+
+  it("true on each of the five tools when the block is in the reply", async () => {
+    for (const c of await calls(asResolved(trial, tracked), FIVE)) {
+      expect(c, c.name).toMatchObject({ isError: false, inReply: true, attached: true });
+    }
+  });
+
+  it("false when the account is not in a trial", async () => {
+    for (const c of await calls(asResolved(paid, tracked), FIVE)) {
+      expect(c, c.name).toMatchObject({ inReply: false, attached: false });
+    }
+  });
+
+  it("false when the monitoring read fails and the reply goes without it", async () => {
+    const failing = asResolved(trial, async () => { throw new Error("down"); });
+    for (const c of await calls(failing, FIVE)) {
+      expect(c, c.name).toMatchObject({ isError: false, inReply: false, attached: false });
+    }
+  });
+
+  it("false on a failed call and on a tool that never carries it", async () => {
+    const [failed] = await calls(makeDeps({ tier: "free" }), ["get_report"]);
+    expect(failed).toMatchObject({ isError: true, attached: false });
+    const [other] = await calls(deps(trial, tracked), ["get_sample_audit"]);
+    expect(other).toMatchObject({ isError: false, inReply: false, attached: false });
   });
 });

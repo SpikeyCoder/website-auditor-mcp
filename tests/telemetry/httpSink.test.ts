@@ -101,3 +101,21 @@ describe("HttpEventSink payload", () => {
     expect(calls[0].server_version).toBe(SERVER_VERSION);
   });
 });
+
+describe("HttpEventSink weekly_changes_attached", () => {
+  beforeEach(() => __resetInstallIdCacheForTests());
+
+  it("posts the flag as the event has it, false included", async () => {
+    const { calls, fake } = captureFetch();
+    const sink = new HttpEventSink(cfg(), { fetch: fake });
+    for (const weekly_changes_attached of [true, false]) {
+      sink.emit({
+        event_type: "tool_call", tool_name: "get_report", is_agent_originated: false,
+        success: true, duration_ms: 1, weekly_changes_attached,
+      });
+    }
+    await flush();
+
+    expect(calls.map((c) => c.weekly_changes_attached)).toEqual([true, false]);
+  });
+});

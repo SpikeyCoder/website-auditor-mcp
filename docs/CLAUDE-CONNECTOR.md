@@ -318,6 +318,7 @@ subscription", as this paragraph did.
   - the client name and version;
   - transport and agent origin;
   - success, error code and duration;
+  - whether the reply carried a `weekly_changes` block (not its contents);
   - install id and server version.
 
   It is sent with the account's key. It never contains the arguments or the
