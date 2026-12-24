@@ -652,6 +652,18 @@ export interface MonitoringStatus {
   sites: MonitoringSite[];
 }
 
+/** One site of GET /api/weekly-answers, unread; `week` is null when the API could not read it. */
+export interface WeeklyAnswersSite {
+  domain?: unknown;
+  week?: ({ state?: unknown } & Record<string, unknown>) | null;
+}
+
+export interface WeeklyAnswers {
+  sites: WeeklyAnswersSite[];
+  /** Active sites the API did not read. */
+  more: number;
+}
+
 export interface CompetitorRank {
   domain: string;
   score: number | null;

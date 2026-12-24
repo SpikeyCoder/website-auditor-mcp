@@ -57,6 +57,7 @@
 import { z } from "zod";
 import type { ZodRawShape } from "zod";
 import { PAID_PLANS } from "../api/plans.js";
+import { answersThisWeekShape } from "./answersThisWeek.js";
 
 /** An object that mirrors upstream data: extra keys are expected, not an error. */
 const open = <T extends ZodRawShape>(shape: T) => z.object(shape).passthrough();
@@ -411,7 +412,13 @@ export const runAuditOutput: ZodRawShape = {
     + "score in question."),
 };
 
+const ANSWERS_THIS_WEEK =
+  "What the latest weekly check's answers to the member's tracked questions said: how many named the site, which "
+  + "listed competitors they named and for which question, and the first open step. Counted from the answers, so it is "
+  + "not the score. Absent when the site is not tracked, has no answers yet, is past the ten newest read at once, or they could not be read.";
+
 export const getChangesOutput: ZodRawShape = {
+  answers_this_week: answersThisWeekShape.optional().describe(ANSWERS_THIS_WEEK),
   score_delta: z.number().nullable().describe(
     "Only ever between two snapshots that asked the same question AND were answered by the same engines. When "
     + "there is no such pair, including a re-baseline after the business name, market or queries changed, the tool "
@@ -538,6 +545,7 @@ export const getMonitoringStatusOutput: ZodRawShape = {
       "Present when there is no like-for-like change because of a re-baseline or snapshots that do not record "
       + "what they asked, when snapshots were passed over, or when the change shown has no overall because different "
       + "engines answered the two snapshots: why, in words. Relay it."),
+    answers_this_week: answersThisWeekShape.optional().describe(ANSWERS_THIS_WEEK),
     summary: z.string(),
   })),
   summary: z.string(),

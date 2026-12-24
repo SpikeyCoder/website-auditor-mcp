@@ -76,6 +76,7 @@ export function makeClient(over: Partial<WaApiClientLike> = {}): WaApiClientLike
     listTrackedDomains: vi.fn(async () => ({ limit: 5, used: 0, remaining: 5, tracked: [] })),
     untrackSite: vi.fn(async ({ domain }) => ({ domain, removed: true, limit: 5, used: 0, remaining: 5 })),
     getMonitoringStatus: vi.fn(async () => ({ limit: 5, used: 0, remaining: 5, sites: [] })),
+    getWeeklyAnswers: vi.fn(async () => ({ sites: [], more: 0 })),
     getNextStep: vi.fn(async () => ({ next_step: null })),
     getUpgradeOffer: vi.fn(async () => ({ offer: null })),
     getBenchmark: vi.fn(async () => ({ percentile: 50, peer_median: 50, sample_size: 0, position_summary: "" })),

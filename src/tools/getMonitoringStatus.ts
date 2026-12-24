@@ -12,6 +12,7 @@
 import type { Changes, DashboardLink, MonitoringSite, MonitoringSnapshot } from "../api/types.js";
 import { computeChanges, day, movement, questionDifference, sameQuestion, toQuestion } from "../api/mappers.js";
 import { dashboardLink, dashboardField, withDashboardNote } from "./dashboardLink.js";
+import { readAnswers, sayAnswers, type AnswersThisWeek } from "./answersThisWeek.js";
 import { gateProTool, fromApiError, ok, type ToolDeps, type ToolResult } from "./context.js";
 
 export interface MonitoringStatusSite {
@@ -25,6 +26,8 @@ export interface MonitoringStatusSite {
   change: Changes | null;
   /** Present when there is no like-for-like change for a reason worth saying, or snapshots were passed over. */
   note?: string;
+  /** What the week's answers said; absent when it could not be read or there are none yet. */
+  answers_this_week?: AnswersThisWeek;
   summary: string;
 }
 
@@ -245,13 +248,18 @@ export async function getMonitoringStatus(
   if (gate) return gate;
 
   try {
-    const status = await deps.client.getMonitoringStatus();
-    const sites: MonitoringStatusSite[] = status.sites.map((x) => describeSite(x).site);
+    const [status, answers] = await Promise.all([deps.client.getMonitoringStatus(), readAnswers(deps)]);
+    const sites: MonitoringStatusSite[] = status.sites.map((x) => {
+      const site = describeSite(x).site;
+      const week = answers.of(x.domain);
+      return week ? { ...site, answers_this_week: week, summary: `${site.summary} ${sayAnswers(week)}` } : site;
+    });
 
     const summary =
       status.used === 0
         ? "No sites are being monitored yet. Use track_site to start weekly monitoring."
-        : `Monitoring ${status.used} of ${status.limit} site(s); ${status.remaining} slot(s) free.`;
+        : `Monitoring ${status.used} of ${status.limit} site(s); ${status.remaining} slot(s) free.`
+          + (answers.more > 0 ? ` What the week's answers said is read for the ${status.used - answers.more} newest sites; the member's dashboard has the other ${answers.more}.` : "");
 
     // The list is already in hand, so the link makes no read of its own.
     const active = status.sites.filter((s) => s.active !== false).map((s) => s.domain);
