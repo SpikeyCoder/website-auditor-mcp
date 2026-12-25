@@ -13,6 +13,7 @@
  * `sameQuestion` (mappers.ts), both unit-tested.
  */
 import type { Changes } from "../api/types.js";
+import { readAnswers, sayAnswers, type AnswersThisWeek } from "./answersThisWeek.js";
 import { gateProTool, fromApiError, ok, type ToolDeps, type ToolResult } from "./context.js";
 
 export interface GetChangesArgs {
@@ -20,14 +21,27 @@ export interface GetChangesArgs {
   since?: string;
 }
 
-export async function getChanges(args: GetChangesArgs, deps: ToolDeps): Promise<ToolResult<Changes>> {
+/** `answers_this_week` only for a tracked site whose week could be read. */
+export type GetChangesResult = Changes & { answers_this_week?: AnswersThisWeek };
+
+export async function getChanges(args: GetChangesArgs, deps: ToolDeps): Promise<ToolResult<GetChangesResult>> {
   const gate = await gateProTool(deps, args.domain);
   if (gate) return gate;
 
+  const reading = readAnswers(deps, args.domain);
   try {
     const changes = await deps.client.getChanges({ domain: args.domain, since: args.since });
-    return ok(changes);
+    const week = (await reading).of(args.domain);
+    if (!week) return ok(changes);
+    return ok({ ...changes, answers_this_week: week, summary: [changes.summary, sayAnswers(week)].filter(Boolean).join(" ") });
   } catch (e) {
-    return fromApiError(e, deps.config, deps.transport, deps.authVia, args.domain);
+    const failed = fromApiError(e, deps.config, deps.transport, deps.authVia, args.domain);
+    // No two scores to compare yet, as in a new customer's first week: the answers behind the one there is still say
+    // who was named.
+    if (!failed.ok && failed.error.code === "NOT_YET_AVAILABLE") {
+      const week = (await reading).of(args.domain);
+      if (week) return { ...failed, error: { ...failed.error, message: `${failed.error.message} ${sayAnswers(week)}` } };
+    }
+    return failed;
   }
 }

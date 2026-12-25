@@ -87,6 +87,19 @@ const SERVED_FIX = {
  * minimal payload leaves out rather than sending as null.
  */
 const richClient = {
+  // What GET /api/weekly-answers sends for a site: answers_this_week on get_changes and get_monitoring_status.
+  getWeeklyAnswers: async () => ({ more: 0, sites: [{
+    domain: "example.com",
+    week: {
+      state: "ready", week: "2026-08-17", complete: true, answers: 12, named: 2,
+      before: { week: "2026-08-10", answers: 12, named_before: 3, named_after: 2 },
+      rivals: [{ name: "Beta Co", answers: 9 }], rivals_checked: 4,
+      questions: [{ text: "best widget shop", answers: 6, named: null, rivals: [{ name: "Beta Co", answers: 5 }] }],
+      changes: [{ type: "target_dropped", title: "Gemini stopped naming you", detail: "You were #3." }],
+      next_step: { kind: "article", name: "widgets.example", title: "Get included in the article on widgets.example", answers: 5, url: null },
+      next_check: "2026-08-24",
+    },
+  }] }),
   getChanges: async () => ({
     score_delta: -4,
     engine_changes: [{ engine: "chatgpt", from: 61, to: 57, delta: -4 }],

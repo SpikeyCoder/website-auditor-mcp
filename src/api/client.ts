@@ -34,6 +34,8 @@ import type {
   RateLimit,
   TrackResult,
   TrackedDomainsList,
+  WeeklyAnswers,
+  WeeklyAnswersSite,
   UntrackResult,
   MonitoringStatus,
   Benchmark,
@@ -159,6 +161,8 @@ export interface WaApiClientLike {
   untrackSite(params: { domain: string }): Promise<UntrackResult>;
   /** Per-domain monitoring status (latest score, runs, recent change) (Pro). */
   getMonitoringStatus(opts?: MonitoringReadOptions): Promise<MonitoringStatus>;
+  /** What the week's answers said of each tracked site, or of one, as the API sent it (Pro). */
+  getWeeklyAnswers(params?: { domain?: string; timeoutMs?: number }): Promise<WeeklyAnswers>;
   /** Benchmark a domain's AI visibility vs its industry/geo peers (Pro). */
   getBenchmark(params: BenchmarkParams): Promise<Benchmark>;
   /** Ranked next steps from a domain's latest audit (any key; Pro gets more). */
@@ -524,6 +528,19 @@ export class WaApiClient implements WaApiClientLike {
       used: body.used ?? 0,
       remaining: body.remaining ?? 0,
       sites: body.sites ?? [],
+    };
+  }
+
+  /** Wired to `GET /api/weekly-answers[?domain=]`. The rows are unread: answersThisWeek.ts checks each before it is said. */
+  async getWeeklyAnswers(params: { domain?: string; timeoutMs?: number } = {}): Promise<WeeklyAnswers> {
+    const url = new URL(`${this.cfg.apiBaseUrl}/api/weekly-answers`);
+    if (params.domain) url.searchParams.set("domain", params.domain);
+    const body = (await this.requestJson("GET", url, undefined, {
+      timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined,
+    })) as { sites?: unknown; more?: unknown } | null;
+    return {
+      sites: Array.isArray(body?.sites) ? (body.sites as WeeklyAnswersSite[]) : [],
+      more: typeof body?.more === "number" ? body.more : 0,
     };
   }
 
