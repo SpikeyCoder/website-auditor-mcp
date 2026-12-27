@@ -276,17 +276,17 @@ export class WaApiClient implements WaApiClientLike {
     try {
       resp = await this.fetchImpl(url, { method: "GET", headers, signal: controller.signal });
     } catch (err) {
+      clearTimeout(timer);
       if (err instanceof Error && err.name === "AbortError") {
         throw new WaApiError("TIMEOUT", "The audit request timed out.", { details: String(err) });
       }
       throw new WaApiError("UPSTREAM_ERROR", "Could not reach the Website Auditor API.", { details: String(err) });
-    } finally {
-      clearTimeout(timer);
     }
 
-    const body = await this.parseJson(resp);
+    const elapsedMs = Date.now() - startedAt;
+    const body = await this.readBody(resp, controller.signal, timer, "The audit request timed out.", !resp.ok);
 
-    if (!resp.ok) throw this.mapErrorResponse(resp.status, body, Date.now() - startedAt);
+    if (!resp.ok) throw this.mapErrorResponse(resp.status, body, elapsedMs);
 
     const runId: string | undefined = (body as { run_id?: string })?.run_id;
     const report = (body as { audit?: AuditReport })?.audit;
@@ -443,10 +443,7 @@ export class WaApiClient implements WaApiClientLike {
       source?: unknown;
       question?: unknown;
     };
-    // A timeout given covers the body too, as on the other bounded reads.
-    const body = (await this.requestJson("GET", url, undefined, {
-      timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined,
-    })) as {
+    const body = (await this.requestJson("GET", url, undefined, { timeoutMs: params.timeoutMs })) as {
       snapshots?: Array<WireSnapshot | null>;
     };
 
@@ -471,10 +468,10 @@ export class WaApiClient implements WaApiClientLike {
   async trackSite(params: TrackSiteParams): Promise<TrackResult> {
     const host = normalizeDomain(params.domain); // throws INVALID_INPUT
     const url = new URL(`${this.cfg.apiBaseUrl}/api/tracked-domains`);
-    const body = (await this.requestJson("POST", url, {
+    const body = (await mayHaveLanded(this.requestJson("POST", url, {
       domain: host,
       cadence: params.cadence ?? "weekly",
-    })) as { created?: boolean; already_tracked?: boolean; tracked?: Partial<TrackResult> & { domain?: string } };
+    }), LOOK_AT_TRACKED)) as { created?: boolean; already_tracked?: boolean; tracked?: Partial<TrackResult> & { domain?: string } };
 
     const tracked = body.tracked ?? {};
     return {
@@ -500,7 +497,7 @@ export class WaApiClient implements WaApiClientLike {
   async untrackSite(params: { domain: string }): Promise<UntrackResult> {
     const host = normalizeDomain(params.domain); // throws INVALID_INPUT
     const url = new URL(`${this.cfg.apiBaseUrl}/api/tracked-domains`);
-    const body = (await this.requestJson("DELETE", url, { domain: host })) as {
+    const body = (await mayHaveLanded(this.requestJson("DELETE", url, { domain: host }), LOOK_AT_TRACKED)) as {
       removed?: boolean;
       limit?: number;
       used?: number;
@@ -516,18 +513,18 @@ export class WaApiClient implements WaApiClientLike {
   async getNextStep(params: { tool: string; site: string; surface?: string; timeoutMs?: number }): Promise<unknown> {
     const url = new URL(`${this.cfg.apiBaseUrl}/api/mcp/next-step`);
     return this.requestJson("POST", url, { tool: params.tool, site: params.site, ...(params.surface ? { surface: params.surface } : {}) }, {
-      timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined,
+      timeoutMs: params.timeoutMs,
     });
   }
 
   async getUpgradeOffer(params: { tool: string; timeoutMs?: number }): Promise<unknown> {
     const url = new URL(`${this.cfg.apiBaseUrl}/api/mcp/upgrade-offer`);
-    return this.requestJson("POST", url, { tool: params.tool }, { timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined });
+    return this.requestJson("POST", url, { tool: params.tool }, { timeoutMs: params.timeoutMs });
   }
 
   async getMonitoringStatus(opts: MonitoringReadOptions = {}): Promise<MonitoringStatus> {
     const url = new URL(`${this.cfg.apiBaseUrl}/api/monitoring-status`);
-    const body = (await this.requestJson("GET", url, undefined, { timeoutMs: opts.timeoutMs, holdBody: opts.timeoutMs !== undefined })) as Partial<MonitoringStatus>;
+    const body = (await this.requestJson("GET", url, undefined, { timeoutMs: opts.timeoutMs })) as Partial<MonitoringStatus>;
     // A body with no sites array is not "no sites": a caller that must tell the two apart asks.
     // (website-auditor-api's GET /api/monitoring-status always sends `sites` as an array,
     // empty for an account with none, so a missing one is a malformed answer.)
@@ -547,7 +544,7 @@ export class WaApiClient implements WaApiClientLike {
     const url = new URL(`${this.cfg.apiBaseUrl}/api/weekly-answers`);
     if (params.domain) url.searchParams.set("domain", params.domain);
     const body = (await this.requestJson("GET", url, undefined, {
-      timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined,
+      timeoutMs: params.timeoutMs,
     })) as { sites?: unknown; more?: unknown } | null;
     return {
       sites: Array.isArray(body?.sites) ? (body.sites as WeeklyAnswersSite[]) : [],
@@ -797,7 +794,7 @@ export class WaApiClient implements WaApiClientLike {
     method: string,
     url: URL,
     jsonBody?: unknown,
-    opts: { timeoutMs?: number; holdBody?: boolean; gatewayTimeoutFloor?: boolean; fix?: boolean; lookFirst?: string } = {},
+    opts: { timeoutMs?: number; gatewayTimeoutFloor?: boolean; fix?: boolean; lookFirst?: string } = {},
   ): Promise<unknown> {
     const timeoutMs = opts.timeoutMs ?? this.cfg.requestTimeoutMs;
     const headers: Record<string, string> = { Accept: "application/json", ...versionHeader() };
@@ -829,30 +826,38 @@ export class WaApiClient implements WaApiClientLike {
         { details: notSent ? { cause: String(err), not_sent: true } : String(err) });
     }
 
-    // On the fix routes the deadline holds over the body too: headers that
-    // arrive and a body that stalls are a timeout, not a hang. Elsewhere a
-    // body that never came still reads as {} (track_site's 200 is a success).
-    // `holdBody` asks the same of a caller with its own short deadline.
-    const hold = opts.fix === true || opts.holdBody === true;
+    const elapsedMs = Date.now() - startedAt;
+    const body = await this.readBody(resp, controller.signal, timer,
+      "The request to the Website Auditor API timed out.", !resp.ok && !opts.fix);
+    if (!resp.ok) {
+      if (opts.fix) throw this.mapFixError(resp, body, elapsedMs, opts.lookFirst);
+      throw this.mapErrorResponse(resp.status, body, elapsedMs, opts.gatewayTimeoutFloor !== false);
+    }
+    return body ?? {};
+  }
+
+  /**
+   * The answer's body, with the request's timeout (`timer`, aborting `signal`)
+   * running until it is read. One read in full is kept even as the timer fires;
+   * one the timeout cut short is TIMEOUT, its status in details and not on the
+   * error: on a fix route a refusal (4xx) cut short recorded nothing.
+   * `statusAnswers`: undefined instead, for an error status the caller maps
+   * without its body.
+   */
+  private async readBody(
+    resp: Response, signal: AbortSignal, timer: ReturnType<typeof setTimeout>, timedOut: string, statusAnswers: boolean,
+  ): Promise<unknown> {
     let body: unknown;
-    if (!hold) clearTimeout(timer);
     try {
       body = await this.parseJson(resp);
     } finally {
       clearTimeout(timer);
     }
-    if (hold && body === undefined && controller.signal.aborted) {
-      // A body read in full is kept even as the timer fires. Its status in details, not on the error (callers branch on a
-      // status, as get_gtm_plan does on a 404): a refusal (4xx) whose body
-      // stalled recorded nothing.
-      throw new WaApiError("TIMEOUT", "The request to the Website Auditor API timed out.",
+    if (body === undefined && signal.aborted && !statusAnswers) {
+      throw new WaApiError("TIMEOUT", timedOut,
         { details: { upstream_status: resp.status, cause: "the body did not arrive in time" } });
     }
-    if (!resp.ok) {
-      if (opts.fix) throw this.mapFixError(resp, body, Date.now() - startedAt, opts.lookFirst);
-      throw this.mapErrorResponse(resp.status, body, Date.now() - startedAt, opts.gatewayTimeoutFloor !== false);
-    }
-    return body ?? {};
+    return body;
   }
 
   private async parseJson(resp: Response): Promise<unknown> {
@@ -1133,6 +1138,7 @@ function byStatus(status: number): ErrorCode {
 }
 
 /** Where to look before asking again, after a write that may have gone through. */
+const LOOK_AT_TRACKED = "It may have gone through: check with list_tracked_sites before trying again.";
 const LOOK_AT_FIX = "Check the fix with list_fixes before asking again: it may have been recorded.";
 const LOOK_AT_FACTS = "Check the facts with get_fix_facts (confirmed_at) before confirming again: they may have been stored.";
 
