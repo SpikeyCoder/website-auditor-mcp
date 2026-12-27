@@ -446,7 +446,8 @@ to the answer. Mobile separately: the rejection named mobile.
   competitor that timed out in `compare_competitors` is listed in `skipped` as
   `error`, "The audit request timed out.", at the timeout it started with.)
   `src/api/client.ts` raises this code three ways: the client's own abort, a
-  response body that stalls on a bounded read, and from the upstream status (a
+  successful answer whose body does not arrive in time (an error status keeps
+  its own code, except on the fix routes), and from the upstream status (a
   504, or a 502/503 past the gateway floor). Chase the API, not the variable.
 
 Observed range to put in the listing: `________________`

@@ -44,6 +44,17 @@ function stallingFetch() {
   return { fetch: fetch as unknown as typeof globalThis.fetch, abortedAfter };
 }
 
+/** A fetch whose answer starts at once and whose body stops partway, until aborted. */
+function partWayFetch(status: number) {
+  return vi.fn(async (_url: unknown, init: { signal: AbortSignal }) => new Response(new ReadableStream({
+    start(ctrl) {
+      ctrl.enqueue(new TextEncoder().encode('{"run_id":"r1",'));
+      init.signal.addEventListener("abort", () =>
+        ctrl.error(Object.assign(new Error("aborted"), { name: "AbortError" })));
+    },
+  }), { status, headers: { "content-type": "application/json" } })) as unknown as typeof globalThis.fetch;
+}
+
 async function timeoutOf(cfg: Record<string, unknown>, params: Record<string, unknown> = {}) {
   const { fetch, abortedAfter } = stallingFetch();
   const client = new WaApiClient(cfg as never, { fetch });
@@ -63,6 +74,39 @@ describe("the audit timeout", () => {
   it("is what runAudit waits for, not the shared request timeout", async () => {
     const waited = await timeoutOf({ ...baseCfg, requestTimeoutMs: 20, auditTimeoutMs: 150 });
     expect(waited).toBeGreaterThanOrEqual(140);
+  });
+
+  it("covers the whole answer, its body included", async () => {
+    const client = new WaApiClient({ ...baseCfg, requestTimeoutMs: 20, auditTimeoutMs: 40 } as never, { fetch: partWayFetch(200) });
+    const err = await client.runAudit({ domain: "example.com" }).catch((e: unknown) => e) as WaApiError;
+    expect(err.code).toBe("TIMEOUT");
+    expect(err.details).toMatchObject({ upstream_status: 200 });
+  });
+
+  it.each([[401, "INVALID_KEY"], [429, "OVER_QUOTA"], [503, "UPSTREAM_ERROR"]])(
+    "keeps what a %i says when its body does not arrive", async (status, code) => {
+      const client = new WaApiClient({ ...baseCfg, requestTimeoutMs: 20, auditTimeoutMs: 40 } as never, { fetch: partWayFetch(status) });
+      await expect(client.runAudit({ domain: "example.com" })).rejects.toMatchObject({ code, status });
+      await expect(client.getSubscription()).rejects.toMatchObject({ code, status });
+    });
+
+  it("is the same on every other call", async () => {
+    const client = new WaApiClient({ ...baseCfg, requestTimeoutMs: 20 } as never, { fetch: partWayFetch(200) });
+    const calls: Array<Promise<unknown>> = [
+      client.getSubscription(), client.listTrackedDomains(), client.getMonitoringStatus(),
+      client.getBenchmark({ domain: "example.com" }), client.getRecommendations({ domain: "example.com" }),
+      client.getReport({ domain: "example.com" }), client.generateSchema({ domain: "example.com" }),
+      client.getAiVisibilityHistory({ domain: "example.com" }),
+    ];
+    for (const outcome of await Promise.allSettled(calls)) {
+      expect(outcome).toMatchObject({ status: "rejected", reason: { code: "TIMEOUT" } });
+    }
+    for (const write of [client.trackSite({ domain: "example.com" }), client.untrackSite({ domain: "example.com" })]) {
+      const err = await write.catch((e: unknown) => e) as WaApiError;
+      expect(err.code).toBe("TIMEOUT");
+      expect(err.message).toContain("check with list_tracked_sites");
+      expect(err.details).toMatchObject({ maybe_recorded: true });
+    }
   });
 
   it("yields to a timeout the caller names", async () => {
