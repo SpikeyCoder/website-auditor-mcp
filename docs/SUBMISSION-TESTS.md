@@ -396,14 +396,20 @@ audit plus a history lookup; `compare_competitors` audits the site, then all
 uncached competitors at once, so it costs roughly two audits' time (and holds
 itself to 225 s: a competitor that could not finish by then is not started and
 is listed as `time_limit`); and `get_gtm_plan` carries
-its own 270 s budget (`GROWTH_PLAN_TIMEOUT_MS`, `src/api/client.ts`), more than
-double the ceiling below. Time P2 alongside P3 and quote the larger. Two
+its own 270 s budget (`GROWTH_PLAN_TIMEOUT_MS`, `src/api/client.ts`), above
+the audit ceiling below. Time P2 alongside P3 and quote the larger. Two
 ceilings sit above P3:
 
-- the MCP client's own request timeout — **120 s** (the `WA_REQUEST_TIMEOUT_MS`
-  default in `loadConfig`, `src/config.ts` — cited by symbol because the line
-  number this used to carry had already drifted onto an unrelated statement);
-  exceeding it surfaces as `TIMEOUT`
+- the MCP client's own audit timeout — **219 s** (`DEFAULT_AUDIT_TIMEOUT_MS`,
+  the `WA_AUDIT_TIMEOUT_MS` default, `src/config.ts`, cited by symbol because
+  line numbers drift): as long as the tool's 225 s budget allows, less 6 s for
+  the reads after it, and cut to what a slow sign-in left (never below 120 s).
+  The API itself may take up to 273 s (30 s to start the audit, its 180 s wait
+  for the engine, then the report);
+  exceeding it surfaces as `TIMEOUT`. Other API calls keep
+  `WA_REQUEST_TIMEOUT_MS` (120 s). `compare_competitors` gives the audit
+  timeout to its own site and to each competitor it starts, within its 225 s
+  deadline
 - the host's tool budget — **300 s**. OpenAI's published figure, carried over
   from the previous version of this document and **not measured here**. If your
   P3 runs approach it, trust the measurement over this number.
@@ -423,19 +429,25 @@ to the answer. Mobile separately: the rejection named mobile.
 **Decision rule:**
 
 - max < 60 s → quote the observed range in the listing; no change needed.
-- 60–110 s → quote it, but say so plainly; it is close enough to the 120 s
-  client timeout that a slow day will trip it.
-- ≥ 110 s, or a `TIMEOUT` **at ~110 s or later** → **do not quote a more
-  optimistic sentence.** The client abort tripped; move this case to a smaller
-  domain, or raise `WA_REQUEST_TIMEOUT_MS`. Raising it shortens
+- 60–170 s → quote it, but say so plainly; near 170 s it is close enough to
+  the API's 180 s wait that a slow day will trip it.
+- ≥ 170 s, or a `TIMEOUT` **at ~180 s or later** → **do not quote a more
+  optimistic sentence.** The API's wait or the client abort tripped; move this
+  case to a smaller domain. `WA_AUDIT_TIMEOUT_MS` already runs to the tool's
+  budget, so raising it changes nothing. Raising `WA_REQUEST_TIMEOUT_MS` shortens
   `compare_competitors`' window for starting competitors (it starts one only
-  with that long left before its 225 s deadline), so re-time that tool too. A number that is wrong under load is
+  with that long, plus 6 s, left before its 225 s deadline), so re-time that tool too. A number that is wrong under load is
   the same class of error as the No Auth mismatch.
-- a `TIMEOUT` arriving **well before** 110 s → upstream, and raising
-  `WA_REQUEST_TIMEOUT_MS` will not touch it. `src/api/client.ts` raises this
-  code from four places: two are the client's own abort, and two derive it from
-  the upstream status (a 504, or a 502/503 past the gateway floor). Chase the
-  API, not the variable.
+- a `TIMEOUT` from `run_audit` or `get_ai_visibility` arriving **well before**
+  180 s → upstream, and raising `WA_AUDIT_TIMEOUT_MS` will not touch it, if it
+  came before ~120 s. Between 120 s and 219 s it can also be this server's own
+  abort, cut to what a slow sign-in or subscription check left of the 225 s
+  budget. (A
+  competitor that timed out in `compare_competitors` is listed in `skipped` as
+  `error`, "The audit request timed out.", at the timeout it started with.)
+  `src/api/client.ts` raises this code three ways: the client's own abort, a
+  response body that stalls on a bounded read, and from the upstream status (a
+  504, or a 502/503 past the gateway floor). Chase the API, not the variable.
 
 Observed range to put in the listing: `________________`
 

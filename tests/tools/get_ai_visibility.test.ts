@@ -107,7 +107,7 @@ describe("get_ai_visibility trend", () => {
     expect(res.data.trend!.change_30d!.score_delta).toBe(20); // 60 vs 40
     expect(res.data.trend!.snapshots_analyzed).toBe(3);
     expect(res.data.trend_note).toBeUndefined();
-    expect(getAiVisibilityHistory).toHaveBeenCalledWith({ domain: "example.com" });
+    expect(getAiVisibilityHistory).toHaveBeenCalledWith({ domain: "example.com", timeoutMs: expect.any(Number) });
   });
 
   it("single snapshot -> trend null + not-enough-history note", async () => {

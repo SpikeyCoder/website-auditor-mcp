@@ -25,9 +25,11 @@
  * after 240 seconds, and a cold audit takes about 70s at p50, so auditing the
  * competitors one after another passed that limit at three uncached sites. The
  * primary is still audited first and alone (its failure fails the comparison,
- * and its rate-limit header sizes the rest), then every competitor is started
- * at once. A competitor audit starts only if it can run to its own request
- * timeout before the deadline; one that can't is not started, costs nothing,
+ * and its rate-limit header sizes the rest), with the longer audit timeout cut
+ * to what is left of the deadline, then every competitor is started
+ * at once. A competitor audit starts only if it could run to the request
+ * timeout, and leave AFTER_AUDIT_MS for the reads after it, before the
+ * deadline (it then gets the audit timeout within what is left); one that can't is not started, costs nothing,
  * and is listed in `skipped` as "time_limit". Nothing in flight is ever
  * abandoned, because the API charges an audit once it has dispatched it.
  */
@@ -41,10 +43,11 @@ import type {
 } from "../api/types.js";
 import { toAiVisibility, detectUnreachable, toComparisonRecommendationGap, comparisonGapNote } from "../api/mappers.js";
 import { normalizeDomain } from "../api/domain.js";
+import { TOOL_CALL_BUDGET_MS, AFTER_AUDIT_MS, auditTimeoutWithin } from "../config.js";
 import { WaApiError, isKeyRejection } from "../api/errors.js";
-import { dashboardLink, dashboardField, withDashboardNote } from "./dashboardLink.js";
+import { dashboardLink, dashboardField, withDashboardNote, tierTimeoutWithin } from "./dashboardLink.js";
 import { invalidateWeeklyChanges } from "./weeklyChanges.js";
-import { gateProTool, fromApiError, ok, err, type ToolDeps, type ToolResult } from "./context.js";
+import { gateProTool, fromApiError, ok, err, toolDeadline, type ToolDeps, type ToolResult } from "./context.js";
 
 export interface CompareCompetitorsArgs {
   domain: string;
@@ -57,17 +60,14 @@ export interface CompareCompetitorsArgs {
 const ENGINES = ["chatgpt", "perplexity", "claude", "gemini", "google_ai_overviews", "copilot"] as const;
 
 /**
- * The whole call must answer inside this. Claude's limit on one tool call
- * (claude.com/docs/connectors/building) is 240s. The clock starts when this
- * function is entered, so the Pro gate is inside the budget; the margin covers
- * what runs before it (sign-in, the price refresh) and the trip back.
- *
- * Only competitor audits are held to it. The primary is audited however long
- * the gate took, and a gate that needed a slow subscription lookup can still
- * push one call past the limit: that takes a degraded upstream, not a cold
- * cache.
+ * The whole call must answer inside TOOL_CALL_BUDGET_MS (config.ts). The
+ * member's own site is held to it too, but never to less than
+ * requestTimeoutMs (auditTimeoutWithin), so a gate that needed a slow
+ * subscription lookup can still push one call past the limit: that takes a
+ * degraded upstream, not a cold cache. Competitor audits start only if they
+ * fit inside it.
  */
-export const TOOL_CALL_BUDGET_MS = 240_000 - 15_000;
+export { TOOL_CALL_BUDGET_MS };
 
 /** Mutable quota tracker shared across the fan-out. */
 interface QuotaState {
@@ -133,7 +133,7 @@ async function compareCompetitorsChecked(
   deps: ToolDeps,
   run: { quota?: QuotaState },
 ): Promise<ToolResult<Comparison>> {
-  const deadline = Date.now() + TOOL_CALL_BUDGET_MS;
+  const deadline = toolDeadline(deps);
   const gate = await gateProTool(deps, args.domain);
   if (gate) return gate;
 
@@ -189,8 +189,12 @@ async function compareCompetitorsChecked(
   // re-spent the hard 10/day quota to learn what the first already knew.
   const market = typeof args.business_location === 'string'
     ? args.business_location.trim() : '';
+  // The member's own site gets the audit timeout, as on run_audit, within
+  // what is left of the deadline: a site that takes 150s is compared (its
+  // competitors then marked time_limit) rather than lost at 120s.
+  const primaryTimeout = auditTimeoutWithin(deps.config, deadline);
   const primaryOutcome = await auditDomain(
-    deps, primaryHost, quota, market || undefined);
+    deps, primaryHost, quota, market || undefined, undefined, primaryTimeout);
   switch (primaryOutcome.kind) {
     case "skip_quota":
     case "quota_error":
@@ -223,13 +227,17 @@ async function compareCompetitorsChecked(
   // uncached competitor is sent and the API decides which fit: the ones it
   // refuses get a 429, which costs nothing, and are reported as quota skips.
   //
-  // An audit may start only if it can reach its own request timeout before the
-  // deadline, so nothing started here is still running when the call answers.
-  // That makes WA_REQUEST_TIMEOUT_MS part of this tool's budget: at 120s a
-  // competitor can start up to 105s in, and raised past 225s none ever could.
-  const latestStart = deadline - deps.config.requestTimeoutMs;
+  // An audit may start only if it can reach its own request timeout, and
+  // leave AFTER_AUDIT_MS for the reads after it, before the deadline, so
+  // nothing started here is still running when the call answers. That makes
+  // WA_REQUEST_TIMEOUT_MS part of this tool's budget: at 120s a competitor can
+  // start up to 99s after the request arrived, and raised past 219s none ever
+  // could. One that starts gets the audit timeout within what is left
+  // (auditTimeoutWithin), as the primary does, so a slow competitor started
+  // early is not dropped at 120s with time to spare.
+  const latestStart = deadline - AFTER_AUDIT_MS - deps.config.requestTimeoutMs;
   const outcomes = await Promise.all(
-    competitorHosts.map((host) => auditDomain(deps, host, quota, market || undefined, latestStart)),
+    competitorHosts.map((host) => auditDomain(deps, host, quota, market || undefined, latestStart, undefined, deadline)),
   );
   const audited: Array<{ host: string; av: AiVisibility }> = [];
   for (const [i, host] of competitorHosts.entries()) {
@@ -335,7 +343,8 @@ async function compareCompetitorsChecked(
   // market" is one state rather than two.
   // The link is about the site being compared, the primary; nothing is read
   // for it unless the comparison succeeded, which is the only way to get here.
-  const link = await dashboardLink(deps, "compare_competitors", primaryHost);
+  const link = await dashboardLink(deps, "compare_competitors", primaryHost,
+    { tierTimeoutMs: tierTimeoutWithin(deps.config, deadline) });
   return ok({
     ranking, gaps, quota: compareQuota, skipped, summary: withDashboardNote(summaryWithGap, link), market: market || null,
     ...(recommendationGap ? { recommendation_gap: recommendationGap } : {}),
@@ -356,6 +365,8 @@ async function auditDomain(
   quota: QuotaState,
   businessCity?: string,
   latestStart?: number,
+  timeoutMs?: number,
+  deadline?: number,
 ): Promise<AuditOutcome> {
   // KEYED WITH THE LOCATION, not by host alone. The same domain scored
   // against "Chiang Mai, Thailand" and against nothing are two different
@@ -384,7 +395,11 @@ async function auditDomain(
   // Once per audit, whichever way it ends: set after the call returns or fails in a way that may have landed.
   let sent = false;
   try {
-    const res = await deps.client.runAudit({ domain: host, businessCity });
+    // Started by latestStart, a competitor has at least requestTimeoutMs left,
+    // so the audit timeout cut to what is left still ends before the deadline.
+    const timeout = timeoutMs
+      ?? (deadline !== undefined ? auditTimeoutWithin(deps.config, deadline) : deps.config.requestTimeoutMs);
+    const res = await deps.client.runAudit({ domain: host, businessCity, timeoutMs: timeout });
     sent = true;
     quota.auditsUsed += 1;
     if (res.rateLimit) {

@@ -534,6 +534,7 @@ export function createWaHttpServer(options: HttpServerOptions): Server {
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const receivedAt = Date.now();
     const url = new URL(req.url ?? "/", "http://localhost");
 
     if (HEALTH_PATHS.has(url.pathname) && req.method === "GET") {
@@ -735,7 +736,7 @@ export function createWaHttpServer(options: HttpServerOptions): Server {
     // for this key, while authVia describes THIS request. The copy is shallow
     // on purpose — client, caches and sink stay the same objects, which is the
     // whole reason the bundle is reused.
-    const deps: ToolDeps = { ...tenants.forKey(key), authVia };
+    const deps: ToolDeps = { ...tenants.forKey(key), authVia, receivedAt };
     // Fresh server+transport per request over long-lived tenant deps: the
     // stateless Streamable HTTP pattern. Closed with the response so an
     // abandoned connection cannot leak either.

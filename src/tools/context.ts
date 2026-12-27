@@ -2,6 +2,7 @@
  * Shared tool plumbing: dependency bundle, the normalized ToolResult union, and
  * the gating helpers that enforce auth / Pro / metering uniformly across tools.
  */
+import { TOOL_CALL_BUDGET_MS } from "../config.js";
 import type { FreeAuditsChannel, WaConfig } from "../config.js";
 import type { WaApiClientLike } from "../api/client.js";
 import type { SubscriptionProvider, TierResolution } from "../auth/entitlements.js";
@@ -58,6 +59,18 @@ export interface ToolDeps {
    * means "authenticated via OAuth" inherits it.
    */
   authVia?: "oauth" | "key" | "unresolved_token";
+  /**
+   * When this request reached the server (Date.now()), per REQUEST like
+   * authVia: the tool call's budget runs from here, so the sign-in check made
+   * before the tool is entered counts against it. Absent (stdio, tests), the
+   * budget runs from when the tool is entered.
+   */
+  receivedAt?: number;
+}
+
+/** The time by which a tool call must answer: TOOL_CALL_BUDGET_MS from when its request arrived. */
+export function toolDeadline(deps: Pick<ToolDeps, "receivedAt">, now: number = Date.now()): number {
+  return Math.min(deps.receivedAt ?? now, now) + TOOL_CALL_BUDGET_MS;
 }
 
 export interface ToolError {
