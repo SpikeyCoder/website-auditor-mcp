@@ -11,15 +11,16 @@
  * every response taxes the many calls that never look at it. The ranked
  * evidence lives on get_ai_visibility, whose job it is.
  */
+import { auditTimeoutWithin } from "../config.js";
 import type { AuditSummary } from "../api/types.js";
 import { toAuditSummary, detectUnreachable } from "../api/mappers.js";
-import { dashboardLink, dashboardField } from "./dashboardLink.js";
+import { dashboardLink, dashboardField, tierTimeoutWithin } from "./dashboardLink.js";
 import { normalizeDomain } from "../api/domain.js";
 import { WaApiError } from "../api/errors.js";
 import { startWeeklyChanges, invalidateWeeklyChanges, NO_WEEKLY, type PendingWeekly } from "./weeklyChanges.js";
 import { freeNextSteps, nextStepsSentence, uncheckedEnginesNote } from "./nextSteps.js";
 import { nextStepField } from "./nextStep.js";
-import { gateAuditTool, fromApiError, ok, err, type ToolDeps, type ToolResult } from "./context.js";
+import { gateAuditTool, fromApiError, ok, err, toolDeadline, type ToolDeps, type ToolResult } from "./context.js";
 
 export interface RunAuditArgs {
   domain: string;
@@ -30,6 +31,9 @@ export interface RunAuditArgs {
 }
 
 export async function runAudit(args: RunAuditArgs, deps: ToolDeps): Promise<ToolResult<AuditSummary>> {
+  // Held to the tool call's budget from when the request arrived: a slow sign-in or gate shortens the wait for
+  // the audit, down to requestTimeoutMs (auditTimeoutWithin).
+  const deadline = toolDeadline(deps);
   const { gate, free } = await gateAuditTool(deps, args.domain);
   if (gate) return gate;
 
@@ -50,7 +54,7 @@ export async function runAudit(args: RunAuditArgs, deps: ToolDeps): Promise<Tool
   // cached. During an outage that costs one read per audit; accepted.
   const run = { sent: false };
   try {
-    return await runAuditChecked(args, deps, free, weeklyRead, run);
+    return await runAuditChecked(args, deps, free, weeklyRead, run, deadline);
   } finally {
     // A success has already awaited and used the read. On any other outcome it
     // is not awaited: invalidating cancels its store, and the reply need not wait.
@@ -66,6 +70,7 @@ async function runAuditChecked(
   free: boolean,
   weeklyRead: PendingWeekly,
   run: { sent: boolean },
+  deadline: number,
 ): Promise<ToolResult<AuditSummary>> {
   let response;
   try {
@@ -73,6 +78,7 @@ async function runAuditChecked(
       domain: args.domain,
       businessName: args.business_name,
       businessCity: args.business_location,
+      timeoutMs: auditTimeoutWithin(deps.config, deadline),
     });
   } catch (e) {
     // A refusal (quota, key, rate limit, invalid input) stored nothing; a timeout or
@@ -107,7 +113,7 @@ async function runAuditChecked(
   // No `summary` on this reply: the link's note rides in `dashboard.note`.
   // The offer to track the site (nextStep.ts), asked for beside the others now that the audit has succeeded.
   const [link, weekly, next] = await Promise.all([
-    dashboardLink(deps, "run_audit", args.domain), weeklyRead.result(), nextStepField(deps, { tool: "run_audit", domain: args.domain }),
+    dashboardLink(deps, "run_audit", args.domain, { tierTimeoutMs: tierTimeoutWithin(deps.config, deadline) }), weeklyRead.result(), nextStepField(deps, { tool: "run_audit", domain: args.domain }),
   ]);
   return ok({ ...toAuditSummary(response.report, { siteUrl: deps.config.siteUrl }), ...dashboardField(link), ...weekly, ...next });
 }

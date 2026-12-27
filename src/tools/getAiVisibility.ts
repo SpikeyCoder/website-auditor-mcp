@@ -11,15 +11,18 @@
  * to load history degrades to `trend: null` with a `trend_note`, never to a
  * failed tool call.
  */
+import { auditTimeoutWithin } from "../config.js";
 import type { AiVisibility } from "../api/types.js";
 import { toAiVisibility, computeTrend, detectUnreachable, measuredRun } from "../api/mappers.js";
 import { freeNextSteps, nextStepsSentence, uncheckedEnginesNote } from "./nextSteps.js";
 import { normalizeDomain } from "../api/domain.js";
 import { WaApiError } from "../api/errors.js";
-import { startWeeklyChanges, invalidateWeeklyChanges, NO_WEEKLY, type PendingWeekly } from "./weeklyChanges.js";
+import {
+  startWeeklyChanges, invalidateWeeklyChanges, NO_WEEKLY, WEEKLY_TOTAL_TIMEOUT_MS, type PendingWeekly,
+} from "./weeklyChanges.js";
 import { nextStepField } from "./nextStep.js";
-import { dashboardLink, dashboardField, withDashboardNote } from "./dashboardLink.js";
-import { gateAuditTool, fromApiError, ok, err, type ToolDeps, type ToolResult } from "./context.js";
+import { dashboardLink, dashboardField, withDashboardNote, TRACKED_READ_TIMEOUT_MS, tierTimeoutWithin } from "./dashboardLink.js";
+import { gateAuditTool, fromApiError, ok, err, toolDeadline, type ToolDeps, type ToolResult } from "./context.js";
 
 export interface GetAiVisibilityArgs {
   domain: string;
@@ -29,11 +32,25 @@ export interface GetAiVisibilityArgs {
   business_location?: string;
 }
 
+/** The shortest wait for the trend's history read, however late the audit ended. */
+export const TREND_READ_MIN_MS = 1500;
+
+/** The reads after the trend, side by side: the dashboard link's two 1.5s
+ *  reads outlast the weekly block's WEEKLY_TOTAL_TIMEOUT_MS. */
+export const AFTER_TREND_MS = Math.max(2 * TRACKED_READ_TIMEOUT_MS, WEEKLY_TOTAL_TIMEOUT_MS);
+
 /** Fill `trend`/`trend_note` on a mapped result. Never throws.
  *  Runs after gateProTool, so the caller is a verified subscriber. */
-async function attachTrend(result: AiVisibility, domain: string, runId: string, deps: ToolDeps): Promise<void> {
+async function attachTrend(
+  result: AiVisibility, domain: string, runId: string, deps: ToolDeps, deadline: number,
+): Promise<void> {
   try {
-    const snapshots = await deps.client.getAiVisibilityHistory({ domain });
+    // Within what the audit left of the tool call's budget, less the reads
+    // that follow it (AFTER_TREND_MS), so a slow read costs the trend, not
+    // the audit (TREND_READ_MIN_MS at the least).
+    const timeoutMs = Math.min(deps.config.requestTimeoutMs,
+      Math.max(TREND_READ_MIN_MS, deadline - AFTER_TREND_MS - Date.now()));
+    const snapshots = await deps.client.getAiVisibilityHistory({ domain, timeoutMs });
     // FOR THIS AUDIT'S QUESTION, or none. Following the newest measured
     // snapshot instead, an audit that stored no score (no engine answered, a
     // name it could not confirm, a page it could not read) or a simulated one
@@ -57,6 +74,9 @@ async function attachTrend(result: AiVisibility, domain: string, runId: string, 
 }
 
 export async function getAiVisibility(args: GetAiVisibilityArgs, deps: ToolDeps): Promise<ToolResult<AiVisibility>> {
+  // Held to the tool call's budget from when the request arrived: a slow sign-in or gate shortens the wait for
+  // the audit, down to requestTimeoutMs (auditTimeoutWithin).
+  const deadline = toolDeadline(deps);
   const { gate, free } = await gateAuditTool(deps, args.domain);
   if (gate) return gate;
 
@@ -77,7 +97,7 @@ export async function getAiVisibility(args: GetAiVisibilityArgs, deps: ToolDeps)
   // cached. During an outage that costs one read per audit; accepted.
   const run = { sent: false };
   try {
-    return await getAiVisibilityChecked(args, deps, free, weeklyRead, run);
+    return await getAiVisibilityChecked(args, deps, free, weeklyRead, run, deadline);
   } finally {
     // A success has already awaited and used the read. On any other outcome it
     // is not awaited: invalidating cancels its store, and the reply need not wait.
@@ -93,6 +113,7 @@ async function getAiVisibilityChecked(
   free: boolean,
   weeklyRead: PendingWeekly,
   run: { sent: boolean },
+  deadline: number,
 ): Promise<ToolResult<AiVisibility>> {
   let response;
   try {
@@ -100,6 +121,7 @@ async function getAiVisibilityChecked(
       domain: args.domain,
       businessName: args.business_name,
       businessCity: args.business_location,
+      timeoutMs: auditTimeoutWithin(deps.config, deadline),
     });
   } catch (e) {
     // A refusal (quota, key, rate limit, invalid input) stored nothing; a timeout or
@@ -128,9 +150,9 @@ async function getAiVisibilityChecked(
     const next_steps = freeNextSteps(response.report, args.domain);
     return ok({ ...free_result, summary: `${result.summary} ${nextStepsSentence(next_steps)}`, next_steps });
   }
-  await attachTrend(result, args.domain, response.runId, deps);
+  await attachTrend(result, args.domain, response.runId, deps, deadline);
   const [link, weekly, next] = await Promise.all([
-    dashboardLink(deps, "get_ai_visibility", args.domain), weeklyRead.result(), nextStepField(deps, { tool: "get_ai_visibility", domain: args.domain }),
+    dashboardLink(deps, "get_ai_visibility", args.domain, { tierTimeoutMs: tierTimeoutWithin(deps.config, deadline) }), weeklyRead.result(), nextStepField(deps, { tool: "get_ai_visibility", domain: args.domain }),
   ]);
   return ok({ ...result, summary: withDashboardNote(result.summary, link), ...dashboardField(link), ...weekly, ...next });
 }

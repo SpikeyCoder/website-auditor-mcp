@@ -71,6 +71,8 @@ export interface AuditParams {
   businessName?: string;
   /** Optional location hint; the upstream audit auto-detects when omitted. */
   businessCity?: string;
+  /** Abort after this long. Default: the larger of the config's auditTimeoutMs and requestTimeoutMs. */
+  timeoutMs?: number;
 }
 
 export interface AuditResponse {
@@ -149,9 +151,10 @@ export interface WaApiClientLike {
   /**
    * Raw AI-visibility snapshot series for a domain (Pro endpoint), oldest
    * first. Unlike getChanges this does NOT collapse to a single delta or throw
-   * on short history — trend logic decides what enough data means.
+   * on short history — trend logic decides what enough data means. timeoutMs
+   * defaults to requestTimeoutMs.
    */
-  getAiVisibilityHistory(params: { domain: string; since?: string }): Promise<AiVisibilitySnapshot[]>;
+  getAiVisibilityHistory(params: { domain: string; since?: string; timeoutMs?: number }): Promise<AiVisibilitySnapshot[]>;
   compareCompetitors(params: { domain: string; competitors: string[] }): Promise<never>;
   /** Enroll a domain for weekly scheduled monitoring (Pro). */
   trackSite(params: TrackSiteParams): Promise<TrackResult>;
@@ -263,7 +266,10 @@ export class WaApiClient implements WaApiClientLike {
     if (this.cfg.apiKey) headers["X-API-Key"] = this.cfg.apiKey;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.cfg.requestTimeoutMs);
+    // Never below the shared timeout, as loadConfig has it, in a hand-built config too.
+    const timeoutMs = params.timeoutMs
+      ?? Math.max(this.cfg.auditTimeoutMs ?? 0, this.cfg.requestTimeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const startedAt = Date.now();
 
     let resp: Response;
@@ -405,7 +411,7 @@ export class WaApiClient implements WaApiClientLike {
     return changesInHistory(params.domain, snaps, unmeasuredRuns, since);
   }
 
-  async getAiVisibilityHistory(params: { domain: string; since?: string }): Promise<AiVisibilitySnapshot[]> {
+  async getAiVisibilityHistory(params: { domain: string; since?: string; timeoutMs?: number }): Promise<AiVisibilitySnapshot[]> {
     // Only the rows with a usable score, rather than invented zeros that would
     // poison deltas.
     return (await this.historyRows(params)).filter(scored);
@@ -423,7 +429,7 @@ export class WaApiClient implements WaApiClientLike {
    * series' latest goes unnamed: a weekly 50, then a weekly re-audit that
    * measured nothing, then a weekly 55, is up 5 with no note.
    */
-  private async historyRows(params: { domain: string; since?: string }): Promise<HistoryRow[]> {
+  private async historyRows(params: { domain: string; since?: string; timeoutMs?: number }): Promise<HistoryRow[]> {
     const url = new URL(`${this.cfg.apiBaseUrl}/api/ai-visibility-history`);
     url.searchParams.set("domain", params.domain);
     if (params.since) url.searchParams.set("since", params.since);
@@ -437,7 +443,12 @@ export class WaApiClient implements WaApiClientLike {
       source?: unknown;
       question?: unknown;
     };
-    const body = (await this.requestJson("GET", url)) as { snapshots?: Array<WireSnapshot | null> };
+    // A timeout given covers the body too, as on the other bounded reads.
+    const body = (await this.requestJson("GET", url, undefined, {
+      timeoutMs: params.timeoutMs, holdBody: params.timeoutMs !== undefined,
+    })) as {
+      snapshots?: Array<WireSnapshot | null>;
+    };
 
     return (body.snapshots ?? [])
       .filter((s): s is WireSnapshot & { captured_at: string } => typeof s?.captured_at === "string")
@@ -858,7 +869,8 @@ export class WaApiClient implements WaApiClientLike {
    * mcp_events recorded three failures at 60945/61121/60629 ms, all classified
    * UPSTREAM_ERROR and all suspiciously exactly 60s — an infrastructure timeout
    * between the API and the audit engine. They could not have been client
-   * aborts (requestTimeoutMs is 120000, and an abort maps to TIMEOUT above), so
+   * aborts (audits then waited requestTimeoutMs, 120000; now auditTimeoutMs;
+   * and an abort maps to TIMEOUT above), so
    * they arrived as a gateway 5xx and fell through `default:`.
    *
    * The status alone cannot separate the two cases: a FAST 502 means the

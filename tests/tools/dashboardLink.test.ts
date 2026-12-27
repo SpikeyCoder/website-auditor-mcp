@@ -161,6 +161,32 @@ describe("dashboardLink: the link itself", () => {
     await expect(pending).resolves.toBeNull();
   });
 
+  it("a tier lookup that hangs is given up on after the timeout too", async () => {
+    vi.useFakeTimers();
+    const list = listing("example.com");
+    const deps = makeDeps({
+      tier: "pro",
+      client: { listTrackedDomains: list },
+      subscriptions: { resolve: () => new Promise<never>(() => {}) } as never,
+    });
+    const pending = dashboardLink(deps, "run_audit", "example.com", { tierTimeoutMs: TRACKED_READ_TIMEOUT_MS });
+    await vi.advanceTimersByTimeAsync(TRACKED_READ_TIMEOUT_MS + 1);
+    await expect(pending).resolves.toBeNull();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("a tier lookup with no limit asked waits as long as it takes", async () => {
+    vi.useFakeTimers();
+    const deps = makeDeps({
+      tier: "pro",
+      client: { listTrackedDomains: listing("example.com") },
+      subscriptions: { resolve: () => new Promise((r) => setTimeout(() => r({ tier: "pro" }), 5000)) } as never,
+    });
+    const pending = dashboardLink(deps, "get_gtm_plan", "example.com");
+    await vi.advanceTimersByTimeAsync(5001);
+    await expect(pending).resolves.not.toBeNull();
+  });
+
   it("makes at most one read, and none when the caller passes the list", async () => {
     const list = listing("example.com");
     const deps = makeDeps({ tier: "pro", client: { listTrackedDomains: list } });

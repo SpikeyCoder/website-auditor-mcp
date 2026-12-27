@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { compareCompetitors, TOOL_CALL_BUDGET_MS } from "../../src/tools/compareCompetitors.js";
+import { AFTER_AUDIT_MS } from "../../src/config.js";
 import { makeDeps, makeQuotaClient } from "../helpers.js";
 import { reachableReport, unreachableReport } from "../fixtures/reports.js";
 import { InMemoryAuditCache } from "../../src/auth/auditCache.js";
@@ -473,7 +474,7 @@ describe("compare_competitors — fits inside one tool call", () => {
   });
 
   const REQUEST_TIMEOUT_MS = 120_000; // testConfig's, and production's default
-  const LATEST_START_MS = TOOL_CALL_BUDGET_MS - REQUEST_TIMEOUT_MS;
+  const LATEST_START_MS = TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS - REQUEST_TIMEOUT_MS;
 
   /** runAudit where each domain's audit takes `ms(domain)` of fake time. */
   function timedAudit(ms: (domain: string) => number) {
@@ -555,7 +556,7 @@ describe("compare_competitors — fits inside one tool call", () => {
     if (!res.ok) return;
     expect(runAudit).toHaveBeenCalledTimes(3);
     expect(res.data.skipped).toEqual([]);
-    expect(answeredAt).toBe(TOOL_CALL_BUDGET_MS);
+    expect(answeredAt).toBe(TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS);
     expect(answeredAt!).toBeLessThan(240_000);
   });
 

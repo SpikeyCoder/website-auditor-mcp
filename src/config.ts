@@ -121,8 +121,29 @@ export interface WaConfig {
    * channel too, and the client takes only a matching one (api/client.ts).
    */
   freeAuditsChannel?: FreeAuditsChannel;
-  /** Timeout (ms) for calls to the API portal. */
+  /**
+   * Timeout (ms) for calls to the API portal other than audits, which follow
+   * auditTimeoutMs; it is that timeout's floor, and how much of a tool call's
+   * budget a competitor audit must still have to be started.
+   */
   requestTimeoutMs: number;
+  /**
+   * Timeout (ms) for one audit on run_audit and get_ai_visibility
+   * (WA_AUDIT_TIMEOUT_MS; by default as long as a tool call's budget allows,
+   * TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS). Longer than requestTimeoutMs
+   * because the API answers an audit only after triggering it (up to 30s),
+   * waiting up to 180s for the engine and fetching the report (up to 60s
+   * more; website-auditor-api's config.js): at 120s this server gave up on
+   * audits the API was about to deliver (mcp_events, Nov 2026: five TIMEOUTs
+   * at ~120.3s, one of them an audit that finished at 148s). Never below requestTimeoutMs, so a request
+   * timeout raised by hand still lengthens it.
+   * A tool cuts it to what is left of TOOL_CALL_BUDGET_MS, never below
+   * requestTimeoutMs (auditTimeoutWithin). compare_competitors gives it to the
+   * member's own site and to each competitor it starts; it starts one only
+   * with at least requestTimeoutMs plus AFTER_AUDIT_MS of the budget left. Unset in a hand-built config,
+   * requestTimeoutMs applies.
+   */
+  auditTimeoutMs?: number;
   /**
    * TTL (ms) for the audit cache. A domain audited within this window is reused
    * instead of spending a fresh audit against the daily quota. Defaults to 24h
@@ -197,10 +218,70 @@ function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+/**
+ * The whole tool call must answer inside this. Claude's limit on one tool
+ * call (claude.com/docs/connectors/building) is 240s. Over HTTP the clock runs
+ * from when the request arrived (ToolDeps.receivedAt), so sign-in, the price
+ * refresh and the gate are inside it; on stdio, from when the tool is
+ * entered. The margin covers the trip back, and on stdio what runs before
+ * the tool.
+ */
+export const TOOL_CALL_BUDGET_MS = 240_000 - 15_000;
+
+/**
+ * What an audit that runs to its cut timeout leaves of the budget for the
+ * reads a reply makes after it: get_ai_visibility's trend read (what is left
+ * less AFTER_TREND_MS, so 3s then; more after an audit that ended early), then
+ * the dashboard link (two 1.5s reads), the weekly block (2s) and the next
+ * step, side by side.
+ */
+export const AFTER_AUDIT_MS = 6_000;
+
+/** WA_AUDIT_TIMEOUT_MS unset: the longest a tool call's budget lets an audit run. */
+export const DEFAULT_AUDIT_TIMEOUT_MS = TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS;
+
+/**
+ * The timeout for one audit request that a tool sends with *deadline* (its
+ * entry time plus TOOL_CALL_BUDGET_MS) ahead: the audit timeout, cut to what
+ * is left before the deadline less AFTER_AUDIT_MS, but never below requestTimeoutMs, the timeout
+ * audits had before they got their own. A slow gate shortens the wait for the
+ * audit down to that floor; a gate slower than the budget less the floor
+ * (about 99s) can still push the call past the client's limit, as it could
+ * before.
+ */
+export function auditTimeoutWithin(
+  cfg: Pick<WaConfig, "auditTimeoutMs" | "requestTimeoutMs">,
+  deadline: number,
+  now: number = Date.now(),
+): number {
+  return Math.max(cfg.requestTimeoutMs,
+    Math.min(cfg.auditTimeoutMs ?? cfg.requestTimeoutMs, deadline - AFTER_AUDIT_MS - now));
+}
+
 function parseIntOr(value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === "") return fallback;
   const n = Number.parseInt(value, 10);
   return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * A timeout setting as parseInt always read WA_REQUEST_TIMEOUT_MS ("60000ms"
+ * is 60000), kept in range. A value that is not plain digits is said on
+ * stderr, and one under a second ("120", "120s", "1e5") is *fallback*, said
+ * too: read as written it would abort every call at once.
+ */
+function parseTimeoutOr(value: string | undefined, fallback: number, name: string): number {
+  const raw = value?.trim();
+  if (!raw) return fallback;
+  const plain = /^\d+$/.test(raw);
+  const n = plain ? Number(raw) : parseIntOr(raw, NaN);
+  if (n >= 1000 && n <= 2_147_483_647) {
+    if (!plain) console.error(`[website-auditor-mcp] ${name} is not plain digits; read as ${n} ms`);
+    return n;
+  }
+  console.error(`[website-auditor-mcp] ${name} must be a whole number of milliseconds `
+    + `from 1000 to 2147483647; using ${fallback}`);
+  return fallback;
 }
 
 function parseTier(value: string | undefined): Tier | undefined {
@@ -371,6 +452,31 @@ export function parsePort(raw: string | undefined, fallback: number, name = "por
 // this whole line of work exists to make followable. tagSource swallows the
 // parse failure (`catch { return rawUrl }`), so nothing surfaced it.
 export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): WaConfig {
+  const requestTimeoutMs = parseTimeoutOr(env.WA_REQUEST_TIMEOUT_MS, 120000, "WA_REQUEST_TIMEOUT_MS");
+  // Never below the request timeout, which every tool holds an audit to anyway.
+  const auditTimeoutSet = parseTimeoutOr(env.WA_AUDIT_TIMEOUT_MS,
+    Math.max(DEFAULT_AUDIT_TIMEOUT_MS, requestTimeoutMs),
+    "WA_AUDIT_TIMEOUT_MS");
+  if (auditTimeoutSet < requestTimeoutMs) {
+    console.error(`[website-auditor-mcp] WA_AUDIT_TIMEOUT_MS is below WA_REQUEST_TIMEOUT_MS; `
+      + `using ${requestTimeoutMs}`);
+  }
+  // compare_competitors starts a competitor only this long after the request.
+  const startWindowMs = TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS - requestTimeoutMs;
+  if (startWindowMs < 10_000) {
+    console.error(`[website-auditor-mcp] WA_REQUEST_TIMEOUT_MS leaves compare_competitors `
+      + `${Math.max(0, startWindowMs)} ms to start a competitor, so it starts few or none `
+      + `(the rest are skipped as time_limit)`);
+  }
+  if (requestTimeoutMs > TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS) {
+    console.error(`[website-auditor-mcp] WA_REQUEST_TIMEOUT_MS is over what a tool call's `
+      + `${TOOL_CALL_BUDGET_MS} ms budget leaves an audit: audits wait at least that long, `
+      + `so a slow one can outlast the host's limit on a tool call`);
+  } else if (auditTimeoutSet > TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS) {
+    console.error(`[website-auditor-mcp] an audit timeout over ${TOOL_CALL_BUDGET_MS - AFTER_AUDIT_MS} ms `
+      + `is cut to what is left of a tool call's ${TOOL_CALL_BUDGET_MS} ms budget, less `
+      + `${AFTER_AUDIT_MS} ms for the reads after it, down to WA_REQUEST_TIMEOUT_MS`);
+  }
   const apiKey = normalizeEnvValue(env.WA_API_KEY);
   const siteUrl = stripTrailingSlash(normalizeEnvValue(env.WA_SITE_URL) || "https://website-auditor.io");
   const upsellStyle = parseUpsellStyle(env.WA_UPSELL_STYLE);
@@ -399,7 +505,9 @@ export function loadConfig(env: NodeJS.ProcessEnv | Record<string, string | unde
     linkChannel,
     freeAudits: freeAuditsChannel !== undefined,
     freeAuditsChannel,
-    requestTimeoutMs: parseIntOr(env.WA_REQUEST_TIMEOUT_MS, 120000),
+    requestTimeoutMs,
+    // Never shorter than a request timeout raised by hand, which audits used to follow.
+    auditTimeoutMs: Math.max(auditTimeoutSet, requestTimeoutMs),
     auditCacheTtlMs: parseIntOr(env.WA_AUDIT_CACHE_TTL_MS, 24 * 60 * 60 * 1000),
     subscriptionCacheTtlMs: parseIntOr(env.WA_SUBSCRIPTION_CACHE_TTL_MS, 60 * 1000),
     devTier: parseTier(env.WA_DEV_TIER?.trim()),

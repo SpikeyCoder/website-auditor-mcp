@@ -59,6 +59,19 @@ const CHANNELS: readonly LinkChannel[] = ["mcp", "chatgpt", "claude"];
 /** How long the tracked-domains read may take before the link is skipped. */
 export const TRACKED_READ_TIMEOUT_MS = 1500;
 
+/**
+ * The tier lookup's limit for a reply due by *deadline*: what is left of it
+ * less the tracked-domains read that follows, at least TRACKED_READ_TIMEOUT_MS
+ * and at most requestTimeoutMs. So a lookup that a lapsed cache sends to the
+ * API keeps the link whenever there is time for it.
+ */
+export function tierTimeoutWithin(
+  cfg: { requestTimeoutMs: number }, deadline: number, now: number = Date.now(),
+): number {
+  return Math.min(cfg.requestTimeoutMs,
+    Math.max(TRACKED_READ_TIMEOUT_MS, deadline - TRACKED_READ_TIMEOUT_MS - now));
+}
+
 /** `<channel>-<tool>` from the closed sets; the domain is never part of it. */
 export function linkLabel(channel: string | undefined, tool: string): string {
   const c = CHANNELS.find((x) => x === channel) ?? "mcp";
@@ -93,6 +106,12 @@ export interface DashboardLinkOptions {
    * (get_monitoring_status, track_site). When given, no read is made.
    */
   tracked?: readonly string[];
+  /**
+   * A limit on the tier lookup, for a reply that comes after a long audit:
+   * its tier cache has often lapsed by then, and a slow lookup must cost the
+   * link, not the reply. Unset, the lookup takes as long as it takes.
+   */
+  tierTimeoutMs?: number;
 }
 
 /**
@@ -107,7 +126,16 @@ export async function dashboardLink(
   opts: DashboardLinkOptions = {},
 ): Promise<DashboardLink | null> {
   try {
-    const resolved = await deps.subscriptions.resolve(deps.config.apiKey);
+    // Bounded when the caller says so (opts.tierTimeoutMs). The lookup goes
+    // on and fills the cache either way.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lookup = deps.subscriptions.resolve(deps.config.apiKey);
+    const resolved = opts.tierTimeoutMs === undefined ? await lookup : await Promise.race([
+      lookup,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("subscription read timed out")), opts.tierTimeoutMs);
+      }),
+    ]).finally(() => { if (timer) clearTimeout(timer); });
     if (!isPro(resolved.tier)) return null;
 
     const trackedHosts = await trackedHostsFor(deps, opts.tracked);
