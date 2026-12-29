@@ -53,6 +53,7 @@ import {
   resourceMetadataPaths,
   wwwAuthenticateChallenge,
 } from "./auth/oauth.js";
+import { askedForPrivateAddress, parseEdgeHashes } from "./auth/publicAddress.js";
 import { IntrospectionTokenExchange, type TokenExchange, type TokenResolution } from "./auth/tokenExchange.js";
 import { SERVED_TOOLS } from "./tools/registry.js";
 import { classifyAgentOrigin } from "./telemetry/events.js";
@@ -105,6 +106,8 @@ export interface HttpServerOptions {
    * restricts nothing a real MCP client does. See allowedOriginFor.
    */
   allowedOrigins?: readonly string[];
+  /** Env WA_EDGE_VERIFY_SHA256. Set ⇒ served at the public name only; see auth/publicAddress. */
+  edgeVerifySha256?: string;
   /** Test seam. Production builds real deps; tests inject recorders/mocks. */
   depsFactory?: (config: WaConfig) => ToolDeps;
   /**
@@ -422,6 +425,7 @@ export function createWaHttpServer(options: HttpServerOptions): Server {
   // anything normalizes it — which this factory already does to three of its
   // other inputs, a few lines down.
   const metadataPaths = new Set(resourceMetadataPaths(base.oauthResourceUrl));
+  const edgeHashes = parseEdgeHashes(normalizeEnvValue(options.edgeVerifySha256));
   // Normalized at the consumer for the same reason defaultApiKey is: this
   // factory is a published entry, and the guard one layer up in
   // httpOptionsFromEnv does not travel with it. Unexpanded, the token is
@@ -536,9 +540,17 @@ export function createWaHttpServer(options: HttpServerOptions): Server {
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const receivedAt = Date.now();
     const url = new URL(req.url ?? "/", "http://localhost");
+    const privateAddress = askedForPrivateAddress(req, edgeHashes);
 
+    // Before the refusal below: probes ask for this at the host's own address.
     if (HEALTH_PATHS.has(url.pathname) && req.method === "GET") {
       sendJson(res, 200, { ok: true, version: SERVER_VERSION });
+      return;
+    }
+
+    if (privateAddress) {
+      res.setHeader("Cache-Control", "no-store");
+      sendRpcError(res, 421, -32000, "This address is not public. Use the server's published address instead.");
       return;
     }
 
@@ -794,6 +806,7 @@ export function httpOptionsFromEnv(
       ?.split(",")
       .map((o) => o.trim())
       .filter(Boolean),
+    edgeVerifySha256: normalizeEnvValue(env.WA_EDGE_VERIFY_SHA256),
   };
 }
 
