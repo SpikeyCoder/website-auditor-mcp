@@ -57,3 +57,19 @@ located there tells the world where the hosted service is weak.
   yourself: the user decides how it's fixed and disclosed, and an exposed
   secret has to be revoked or rotated, which removing it doesn't do. Until
   the user says otherwise, the PR stays a draft.
+
+## Clean up breadcrumbs in every review
+
+Every review round also looks for breadcrumbs: anything the public can read
+that was written for us. Clean up what you find, in any repo, whether or not
+the change in hand put it there.
+
+- Where to look: pages, scripts, styles and images as a visitor receives them;
+  files inside an app or a published package; source maps; everything in a
+  public repo, including PR text and commit messages.
+- What counts: code comments, internal notes and runbooks, internal file
+  paths, setting and table names, security reports, personal email addresses.
+- Keep the comments in the source and take them out in the build. Move
+  internal documents to a private repo.
+- In a public repo, don't say what a removed note gave away. If it was a
+  secret or a weakness, stop and tell the user in the session.
