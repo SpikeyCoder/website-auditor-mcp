@@ -1,10 +1,8 @@
 /**
  * PRO_REQUIRED says what the blocked tool is, not a list of everything Pro has.
  *
- * Since 2026-11-05, 63 ChatGPT users hit a PRO_REQUIRED reply and none opened
- * checkout within 7 days: it said audits need a subscription, listed six
- * features when the user had asked for one, and pointed to get_sample_audit,
- * which 16 of them then ran as a dead end. withUpgradeOffer (src/tools/
+ * The old reply said audits need a subscription, listed six features when the
+ * user had asked for one, and pointed to get_sample_audit, a dead end. withUpgradeOffer (src/tools/
  * upgradeOffer.ts, applied to every tool result in src/mcp/server.ts) words the
  * reply for the tool that was blocked, from the facts website-auditor-api's
  * POST /api/mcp/upgrade-offer gives about the member, and carries them as `offer`.

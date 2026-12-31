@@ -106,7 +106,7 @@ function numeric(v: unknown): number | undefined {
  * same heading; the page has been correct about it for months and only this
  * surface was not.
  *
- * Run b546b7ccd0c5 (newparadigm.org, the reported case): Claude total 0 /
+ * The reported case: Claude total 0 /
  * asked 8 -> unanswered; the other three answered 8 each -> scored, value 0.
  */
 export type EngineState = "scored" | "unanswered" | "not_asked";

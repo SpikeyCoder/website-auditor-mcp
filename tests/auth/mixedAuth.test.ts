@@ -393,8 +393,8 @@ describe("gateProTool — the runtime half, and who gets it", () => {
     // The instructions quote the trial on this one and not on an expired one,
     // and this is the only thing that tells them apart.
     expect(error.details).toEqual({ connection: "not_connected" });
-    // A chat begun before connecting sends no credential either (support,
-    // 2026-11-02): the way out is said here too.
+    // A chat begun before connecting sends no credential either:
+    // the way out is said here too.
     expect(error.message).not.toMatch(/has none|no account is connected/i);
     // Load-bearing for the instructions, which relay the note from its
     // opening on: anything after it would be relayed as part of it.

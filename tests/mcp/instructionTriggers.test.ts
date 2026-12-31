@@ -1,12 +1,12 @@
 /**
  * The instructions string is injected into the model's system prompt at the
  * initialize handshake, which makes it the highest-leverage copy in the package.
- * It has already been the funnel's bottleneck once: when it opened with "Every
- * tool requires an active Website Auditor subscription", 102 keyless sessions
- * produced exactly 1 tool call. Leading with capability instead moved that to
- * 29 tool-calling installs out of 466.
+ * It has already failed once: when it opened with "Every
+ * tool requires an active Website Auditor subscription", models
+ * told keyless users to subscribe without calling anything. Leading with
+ * capability fixed that.
  *
- * 94% of installs still never call anything, and the reason is that the string
+ * Leading with capability is not enough when the string
  * says what the server CAN do but never says WHEN it is relevant to a
  * conversation. These tests pin the trigger block, and — the part that actually
  * regressed last time — pin that billing never outweighs or precedes it again.
@@ -120,7 +120,7 @@ describe("instructions: the citation evidence reaches the user", () => {
 describe("instructions: the findings offer to become a plan", () => {
   // 1.0.21's get_gtm_plan carries good trigger phrases in its DESCRIPTION,
   // but descriptions are read at tool-selection time — after the model has
-  // decided what the conversation is about (the same funnel lesson this
+  // decided what the conversation is about (the same lesson this
   // file's header records). So the proactive offer lives in the
   // instructions.
   //

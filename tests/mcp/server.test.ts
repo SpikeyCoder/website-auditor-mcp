@@ -140,13 +140,12 @@ describe("MCP server (end-to-end over in-memory transport)", () => {
 });
 
 describe("keyless discovery — what a developer with no API key can actually do", () => {
-  // The funnel problem this suite guards. The server's `instructions` string is
+  // The problem this suite guards. The server's `instructions` string is
   // injected into the model's system prompt at handshake, and it used to say
   // "Every tool requires an active Website Auditor subscription — there is no
   // free API tier." A model reading that with no key configured simply tells the
   // user to subscribe WITHOUT calling anything: no tool call, no error payload,
-  // no upgrade link in the chat, and no telemetry row. Production bore that out
-  // — 102 keyless sessions produced 1 tool call.
+  // no upgrade link in the chat, and no telemetry row.
   const keyless = () => makeDeps({ config: { apiKey: undefined } as never });
 
   it("registers every tool with no key configured, so the surface is discoverable", async () => {

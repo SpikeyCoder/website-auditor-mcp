@@ -2,7 +2,7 @@
  * confirm_facts [Pro]
  *
  * Confirms the owner's business facts, which "Get this fix" writes fixes from.
- * Owner decision (2026-11-03): a member's AI agent may confirm, but only facts
+ * A member's AI agent may confirm, but only facts
  * the owner was shown and agreed to, and only by sending back exactly the
  * `seen` it was handed (by get_fix_facts or a confirm_first answer). The tool
  * passes `seen` through untouched; the engine checks it against the site.

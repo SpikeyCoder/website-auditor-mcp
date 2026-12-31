@@ -128,7 +128,7 @@ export function toCallResult(result: ToolResult<unknown>): CallToolResult {
   //
   // What that threw away was the AUTH_REQUIRED / PRO_REQUIRED body: the price,
   // the trial terms, the signup link, the get_sample_audit pointer. A keyless
-  // user told nothing actionable is the exact funnel failure ./instructions.ts
+  // user told nothing actionable is the exact failure ./instructions.ts
   // records twice, arriving a third time through the SDK. The payload the model
   // needs is in content[0].text, which no validator inspects; the challenge is
   // in _meta, which no validator inspects either. structuredContent was the one
@@ -217,8 +217,8 @@ export function createServer(deps: ToolDeps): McpServer {
     {
       maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
       // Injected into the model's system prompt at handshake, which makes this
-      // the highest-leverage copy in the package — and twice now the reason the
-      // funnel leaked. The full history, and why the string is shaped the way it
+      // the highest-leverage copy in the package — and twice now the reason
+      // the tools went unused. The full history, and why the string is shaped the way it
       // is, lives in ./instructions.ts; the ordering and proportion it must keep
       // are pinned by tests/mcp/instructionTriggers.test.ts.
       instructions: buildInstructions(

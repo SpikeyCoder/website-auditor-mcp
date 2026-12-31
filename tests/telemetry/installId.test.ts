@@ -9,8 +9,8 @@ import { join } from "node:path";
  * The install id exists to answer one question the telemetry could not:
  * how many DISTINCT people install this, as opposed to how many times the
  * server restarted. Keyless events carry no identity, and the MCP re-initialises
- * on every client launch — 102 keyless sessions in July could have been 6 people
- * or 60.
+ * on every client launch, so the same number of sessions could be a few people
+ * or many.
  *
  * So the property that actually matters is stability across restarts. A fresh id
  * per process would look identical to the broken state it replaces while

@@ -2,9 +2,8 @@
  * A gateway 5xx that arrives at the timeout boundary is a TIMEOUT, not an
  * "upstream error".
  *
- * WHY THIS EXISTS. mcp_events for 2026-07-23 and 2026-07-25 carry three
- * tool_call failures at 60945 ms, 61121 ms and 60629 ms — all classified
- * UPSTREAM_ERROR, all suspiciously exactly 60 seconds.
+ * WHY THIS EXISTS. Tool calls failed at almost exactly 60 seconds, all
+ * classified UPSTREAM_ERROR.
  *
  * They cannot be client aborts: requestTimeoutMs defaults to 120000 (config.ts)
  * and an abort maps to TIMEOUT at client.ts. So the API answered with a 5xx at
@@ -14,8 +13,7 @@
  * Auditor API."
  *
  * That message is wrong and unactionable. The API was reached; it took too
- * long. A user told "could not reach" retries immediately (and on 2026-08-01 a
- * user did exactly that, four times in 80 seconds, burning quota each time);
+ * long. A user told "could not reach" retries immediately, burning quota each time;
  * a user told "timed out" knows to try a smaller site or wait.
  *
  * THE RULE. 502/503 are ambiguous on their own — fast, they mean the service

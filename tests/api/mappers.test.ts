@@ -133,7 +133,7 @@ describe("toAiVisibility", () => {
 /**
  * TWO DIFFERENT ZEROES.
  *
- * Reported by a customer: "get_ai_visibility reports claude:0 as if tested, but
+ * The report: "get_ai_visibility reports claude:0 as if tested, but
  * the report page says 'Claude didn't return an answer - this score covers 3
  * platforms'. An API error is being recorded as a 0 score, not untested."
  *
@@ -141,7 +141,7 @@ describe("toAiVisibility", () => {
  * ANSWERED (the score's denominator) and `asked` is what it was SENT. The
  * report page has read it correctly for months; this surface did not.
  *
- * Run b546b7ccd0c5 (newparadigm.org) is the reported shape, reproduced below:
+ * The reported shape is reproduced below:
  * Claude asked 8 / answered 0, the other three answered 8 each and scored 0.
  */
 describe("toAiVisibility: an engine that did not answer", () => {

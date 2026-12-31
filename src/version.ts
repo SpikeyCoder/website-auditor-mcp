@@ -21,7 +21,7 @@ export const VERSION_HEADER = "X-WA-MCP-Version";
 /**
  * The version header, for spreading into a request's headers.
  *
- * Deliberately NOT gated on telemetry. mcp_events already carries
+ * Deliberately NOT gated on telemetry. Telemetry already carries
  * server_version, but WA_METRICS_DISABLED is a documented user_config option,
  * so a privacy-conscious user is indistinguishable there from a stale build —
  * which makes the telemetry useless for deciding whether a client is too old

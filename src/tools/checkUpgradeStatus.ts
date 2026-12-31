@@ -6,8 +6,7 @@
  * /api/subscription endpoint is deliberately not Pro-gated) and never spends
  * audit quota — it isn't an audit, so it bypasses the free-tier meter.
  *
- * The 7-day free trial was restored for new subscriptions on 2026-08-04
- * (removed 2026-07-27), so the upsell messages name it — always WITH its
+ * New subscriptions start with a 7-day free trial, so the upsell messages name it — always WITH its
  * prerequisites (price, payment method, Terms) in the same sentence, per the
  * disclosure rule the web surfaces follow: the trial is when billing starts
  * on the paid plan, never a second free tier. The eligibility caveat matters
@@ -139,9 +138,7 @@ export async function checkUpgradeStatus(_args: Record<string, never>, deps: Too
   // This tool does not go through resolve() (it reports standing rather than
   // gating on it, and is the one tool a caller with a broken key is MEANT to
   // reach), so the prefix short-circuit added there in 1.0.15 never covered
-  // this path. It was the last one still making the call: production
-  // api_request_logs show /api/subscription as the ONLY route in the whole API
-  // that records a malformed_key 401, because every other Pro tool is gated
+  // this path. It was the last one still making the call: every other Pro tool is gated
   // client-side and never reaches the network with a bad key.
   //
   // The reader sees no difference from the 401 it replaces. The API answers a

@@ -15,8 +15,8 @@ import { makeDeps } from "./helpers.js";
  * proxy — seoProxyScore() in src/api/mappers.ts, the share of crawlability and
  * markup signals the AI-visibility scan reads — and
  * tests/tools/runAuditSaysWhatItChecks.test.ts pins how run_audit names it.
- * website-auditor.io stopped claiming checks it does not run on 2026-10-02
- * (chaos#601); the owner asked for every mention here to follow (mcp#88).
+ * website-auditor.io stopped claiming checks it does not run on 2026-10-02;
+ * every mention here follows.
  *
  * Allowed, each only where it is meant: naming the field (`scores.seo`
  * anywhere; the README scores row's "as `seo`"), and the instructions' cue

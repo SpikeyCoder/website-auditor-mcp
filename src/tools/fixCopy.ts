@@ -1,6 +1,6 @@
 /**
  * Sentences the "Get this fix" tools share, so the owner-confirms rule
- * (owner decision, 2026-11-03: a member's assistant may confirm only facts
+ * (a member's assistant may confirm only facts
  * the owner was shown and agreed to, sending back exactly the `seen` it was
  * handed) is worded once.
  */

@@ -1,10 +1,8 @@
 /**
  * A PRO_REQUIRED that says what was blocked.
  *
- * Between 2026-11-05 and 2026-11-30, 63 ChatGPT users were told a tool was not in
- * their plan and none opened checkout within seven days. The reply said audits need a
- * subscription, listed six features when the user had asked for one, and pointed to
- * get_sample_audit, which 16 of them then ran as a dead end. This words the reply for the
+ * The old reply said audits need a subscription, listed six features when the user
+ * had asked for one, and pointed to get_sample_audit, a dead end. This words the reply for the
  * tool that was blocked, with the member's own facts, and carries them as `offer`:
  *
  *   { feature, site, competitor, trial_eligible, trial_charge_date,
@@ -27,8 +25,8 @@
  * subscriptions, or promote upgrades", and allow it to "explain that a certain feature is not
  * available with the user's current plan" and to "link to an informational page describing
  * available plans" (developers.openai.com/plugins/plugin-guidelines). Anthropic's directory
- * policy has no rule on upsells in a tool result, and the connector's copy has been neutral by
- * the owner's decision; mayPromote is the one place to change that. So a directory surface gets
+ * policy has no rule on upsells in a tool result, and the connector's copy is neutral
+ * by choice; mayPromote is the one place to change that. So a directory surface gets
  * the same specificity (the feature, the site, the free audits left and when they come back) and
  * none of the trial, the price, the charge date or the call to action, which are not even handed
  * over in `offer` (null), so there is nothing for the model to promote with.

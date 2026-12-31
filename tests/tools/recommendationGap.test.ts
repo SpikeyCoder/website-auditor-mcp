@@ -523,7 +523,7 @@ describe("review round 2: the sentence and the entries are built from validated 
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
       d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]);
     const srcDir = fileURLToPath(new URL("../../src", import.meta.url));      // not the working directory
-    const offenders = walk(srcDir).filter((f) => /Trello \d+/.test(readFileSync(f, "utf8")));
+    const offenders = walk(srcDir).filter((f) => /\b(?:Trello|card) #?\d+/i.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
   });
 });

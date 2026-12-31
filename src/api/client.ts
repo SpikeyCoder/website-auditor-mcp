@@ -215,10 +215,9 @@ const GROWTH_PLAN_TIMEOUT_MS = 270_000;
  *
  *   * A supplied business_name OVERRIDES detection upstream and is stamped
  *     `user_supplied` — the most trusted provenance there is — so a hostname
- *     slug like "Hawaiibackroad" was scored and reported as though a human had
+ *     slug like "Acmeislandtours" was scored and reported as though a human had
  *     confirmed it, and chaos_tester #334's name_warning could never fire.
- *   * The `" "` sentinel is the exact value that put a Hawaii tour company in
- *     Council Bluffs, and after the 2026-08-01 hardening it became a
+ *   * The `" "` sentinel put a business in the wrong city, and is now a
  *     guaranteed 400.
  *
  * Absent now means absent: the parameter is not sent at all, so the engine
@@ -871,9 +870,8 @@ export class WaApiClient implements WaApiClientLike {
   /**
    * A 502/503 arriving after this long is a timeout, not a dead backend.
    *
-   * mcp_events recorded three failures at 60945/61121/60629 ms, all classified
-   * UPSTREAM_ERROR and all suspiciously exactly 60s — an infrastructure timeout
-   * between the API and the audit engine. They could not have been client
+   * Failures were seen at almost exactly 60s, all classified UPSTREAM_ERROR:
+   * a gateway timeout, not a dead backend. They could not have been client
    * aborts (audits then waited requestTimeoutMs, 120000; now auditTimeoutMs;
    * and an abort maps to TIMEOUT above), so
    * they arrived as a gateway 5xx and fell through `default:`.

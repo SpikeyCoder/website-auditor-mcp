@@ -750,7 +750,7 @@ describe("declared output schemas", () => {
    * report, every listing client turned it into a thrown McpError. Declaring
    * output schemas had broken every gated tool for every unauthenticated
    * caller: the exact population a marketplace reviewer is, and the exact
-   * funnel failure src/mcp/instructions.ts records twice.
+   * failure src/mcp/instructions.ts records twice.
    *
    * The fix is that error results carry no structuredContent at all
    * (src/mcp/server.ts → toCallResult). These tests hold that line from the
@@ -776,7 +776,7 @@ describe("declared output schemas", () => {
       expect(payload.code, spec.name).toBe("AUTH_REQUIRED");
       expect(payload.upgrade_url, spec.name).toContain("website-auditor.io");
       // The three actionable things a keyless user is owed. Their absence is
-      // not a formatting regression — it IS the funnel failure.
+      // not a formatting regression — it IS that failure.
       expect(payload.message, `${spec.name} must name the free sample`).toContain("get_sample_audit");
       expect(payload.message, `${spec.name} must state the price`).toContain(PRICE);
       expect(payload.message, `${spec.name} must offer the trial`).toContain("free trial");

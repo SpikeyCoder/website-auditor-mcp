@@ -1,5 +1,5 @@
 /**
- * Free audits in ChatGPT (owner decision 2026-11-05), WA_FREE_AUDITS=chatgpt.
+ * Free audits in ChatGPT, WA_FREE_AUDITS=chatgpt.
  *
  * What a connected account without a plan gets on the hosted ChatGPT service:
  * run_audit and get_ai_visibility on its own site, and get_report for the

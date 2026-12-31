@@ -1,7 +1,7 @@
 /**
  * Every API request announces which MCP build sent it.
  *
- * WHY A HEADER AND NOT THE TELEMETRY WE ALREADY HAVE. mcp_events already
+ * WHY A HEADER AND NOT THE TELEMETRY WE ALREADY HAVE. It already
  * carries server_version — but it is opt-out. WA_METRICS_DISABLED is a
  * documented user_config option in manifest.json, so a privacy-conscious user
  * reports NULL for exactly the same reason a stale pre-1.0.9 build does.
@@ -13,11 +13,8 @@
  * request being gated rather than on a fire-and-forget side channel that may
  * never be sent.
  *
- * WHAT IT COST US TO LEARN THIS. Between 2026-08-02 and 08-04, ~120 sessions
- * reported NULL and there was no way to tell whether that meant "old build",
- * "metrics off", or "the field is broken". Verifying it required unpacking a
- * .mcpb to read the compiled POST body and checking Cloud Run revision
- * timestamps. This header is what makes that a query instead of an
+ * A NULL could mean "old build", "metrics off", or "the field is broken", with
+ * no way to tell which. This header is what makes that a query instead of an
  * investigation.
  */
 import { describe, it, expect, vi } from "vitest";

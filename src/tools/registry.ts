@@ -226,7 +226,7 @@ export const P0_TOOLS: ToolSpec[] = [
       // ONE LOCATION FOR THE WHOLE COMPARISON, and no business_name.
       //
       // A comparison is a question about one market — "who does ChatGPT
-      // recommend for a trauma retreat in Chiang Mai" — so the place belongs
+      // recommend for a yoga retreat in Chiang Mai" — so the place belongs
       // to the question, not to each domain in it, and it is applied to every
       // audit the tool fans out. A name does not work that way: it identifies
       // ONE business, and forwarding the caller's to their competitors would
@@ -275,7 +275,7 @@ export const P1_TOOLS: ToolSpec[] = [
   },
   {
     name: "get_recommendations",
-    // Free-tier since website-auditor-api #131 (card 227): any valid key is
+    // Free-tier since website-auditor-api #131: any valid key is
     // answered, and the API decides how much of the list it gets.
     tier: "free",
     effect: "stored",
@@ -369,8 +369,7 @@ export const CHECK_UPGRADE_STATUS_TOOL: ToolSpec = {
  *
  * Exists because minting a key requires an active subscription, so a developer
  * evaluating this server otherwise has to pay for a subscription before seeing a single
- * byte of output. Production telemetry showed the cost of that: 102 keyless
- * sessions produced 1 tool call.
+ * byte of output.
  *
  * The description leads with "no API key required" because that phrase is what
  * a model needs to see to pick this tool over refusing outright.
@@ -664,7 +663,7 @@ export const NEUTRAL_EDITS: Partial<Record<string, Array<[string, string]>>> = {
     [" Adds weekly re-audits to the history that get_changes reads from — a history every audit already accrues, tracked or not — so use this to be watched on a schedule, not to make get_changes work. Passing enabled: false stops monitoring by deleting the enrollment, as untrack_site does.",
       " Adds weekly re-audits to the domain's AI-visibility history, which every audit already adds to, tracked or not. Passing enabled: false stops monitoring by deleting the enrollment."],
   ],
-  // Owner decision 3's pointer, as the fact it rests on.
+  // The pointer to get_fix, as the fact it rests on.
   generate_schema: [
     [" that the owner must replace with real names confirmed with them, never guessed from the domain or copied from an audit. `placement_notes` says what to replace first, then where to embed the finished snippet, so relay the whole ask and do not tell the user to paste the draft as returned.",
       " meant to be replaced with the business's real names, which the tool does not know; a name an audit detected is not confirmed by the owner. `placement_notes` says what to replace first, then where to embed the finished snippet; the draft is not meant to be used as returned."],
@@ -684,7 +683,7 @@ export const NEUTRAL_EDITS: Partial<Record<string, Array<[string, string]>>> = {
     [" — show the owner those facts, and once they confirm or correct them, call confirm_facts with `seen` unchanged and ask again.",
       ": the facts for the owner to confirm or correct, and what a confirmation sends back unchanged."],
   ],
-  // Owner decision 1 on the Claude box, where a description may say what a
+  // The owner-confirms rule on the Claude connector, where a description may say what a
   // tool is for but not instruct the model: the tool records the OWNER's own
   // confirmation of facts they were shown, and nothing else.
   confirm_facts: [

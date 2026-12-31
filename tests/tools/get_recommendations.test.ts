@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { getRecommendations } from "../../src/tools/getRecommendations.js";
 import { makeDeps, fixedResolution } from "../helpers.js";
 
-// Since website-auditor-api #131 (card 227) the API answers ANY valid key:
+// Since website-auditor-api #131 the API answers ANY valid key:
 // the audit service builds the list from the stored audit's evidence and
 // decides the tier itself — Pro gets the whole list, a key without Pro the
 // free one (findings, citation evidence, the listing tasks as a count). So
