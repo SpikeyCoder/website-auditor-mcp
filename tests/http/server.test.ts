@@ -1103,7 +1103,7 @@ describe("who gets the reconnect copy — the credential decides, not the config
  * The eight submitted OpenAI test cases, pinned against the KEYLESS surface.
  *
  * This is the guard whose absence caused the 2026-08-24 rejection.
- * docs/SUBMISSION-TESTS.md claimed results that required a Pro API key, on a
+ * The submission checklist claimed results that required a Pro API key, on a
  * listing configured No Auth where no key could ever arrive — so five of the
  * eight cases answered AUTH_REQUIRED instead of what the document promised, and
  * nothing in the repo compared the two.

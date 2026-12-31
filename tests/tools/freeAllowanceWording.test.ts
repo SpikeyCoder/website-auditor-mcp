@@ -335,13 +335,11 @@ describe("the allowance is typed once", () => {
     expect(CLAUSE).toBe(FREE_AUDITS_CLAUSE);
   });
 
-  it("every place the docs say how many audits a month are free says FREE_MONTHLY_AUDITS", () => {
+  it("every place the README says how many audits a month are free says FREE_MONTHLY_AUDITS", () => {
     const root = fileURLToPath(new URL("../..", import.meta.url));
-    const files = ["README.md", "RELEASING.md", ...readdirSync(join(root, "docs")).filter((f) => f.endsWith(".md")).map((f) => join("docs", f))];
-    const said = files.flatMap((f) => [...readFileSync(join(root, f), "utf8").matchAll(/\b(\d+) audits a month are free/g)].map((m) => [f, Number(m[1])] as const));
-    // (The README, RELEASING.md and the connector's listing text each say it.)
-    expect(said.length).toBeGreaterThanOrEqual(3);
-    expect(said.filter(([, n]) => n !== FREE_MONTHLY_AUDITS)).toEqual([]);
+    const said = [...readFileSync(join(root, "README.md"), "utf8").matchAll(/\b(\d+) audits a month are free/g)].map((m) => Number(m[1]));
+    expect(said.length).toBeGreaterThanOrEqual(1);
+    expect(said.filter((n) => n !== FREE_MONTHLY_AUDITS)).toEqual([]);
   });
 
   it("no source file spells the number of free audits out: FREE_MONTHLY_AUDITS says it", () => {

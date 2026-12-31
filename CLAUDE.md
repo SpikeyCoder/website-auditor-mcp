@@ -1,5 +1,12 @@
 # Notes for Claude Code sessions
 
+## Maintainer documents are kept elsewhere
+
+The release runbook and the notes on the hosted services and marketplace
+listings are in the private website-auditor-api repository, in `docs/mcp/`.
+Read them there before a release or a deploy, and write new ones there. When a
+change here changes what one of them says, update it in the same piece of work.
+
 ## Review every PR to convergence, then run /security-review
 
 One review round is not a review. Fixes are written with less scrutiny than

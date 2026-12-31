@@ -32,6 +32,3 @@ The plugin versions independently of the npm package: bump
 `.codex-plugin/plugin.json` when anything here changes other than this README —
 `tests/codexPluginVersion.test.ts` fails until you do. The bundled
 server tracks npm `latest` on its own through `npx -y`.
-
-Directory submission status and the full plan live in
-[docs/CODEX-PLUGIN.md](../docs/CODEX-PLUGIN.md).

@@ -48,6 +48,3 @@ The plugin versions independently of the npm package: bump
 `.cursor-plugin/plugin.json` only when the plugin itself changes. The bundled
 server tracks npm `latest` on its own through `npx -y`, so npm releases reach
 plugin users without a marketplace re-review.
-
-Marketplace submission status and steps live in
-[docs/CURSOR-PLUGIN.md](../docs/CURSOR-PLUGIN.md).

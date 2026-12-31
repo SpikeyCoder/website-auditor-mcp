@@ -6,8 +6,8 @@ import { SERVED_TOOLS } from "../src/tools/registry.js";
 
 /**
  * Drift guards over the Antigravity plugin (antigravity-plugin/), which nothing
- * here imports or runs. Google's own check is `agy plugin validate --strict`
- * (docs/ANTIGRAVITY-PLUGIN.md); CI has no agy, so this pins the parts of its
+ * here imports or runs. Google's own check is `agy plugin validate --strict`;
+ * CI has no agy, so this pins the parts of its
  * rules, and of the Marketplace's, that an edit could break unnoticed.
  *
  * The skills are the Codex plugin's, with one difference: this plugin signs in
@@ -49,7 +49,7 @@ const SIGN_IN_WORDING: [codex: string, here: string][] = [
     "If no API key is configured, call `get_sample_audit` instead so the user sees",
     SIGN_IN_STEPS + "\n\nThen call `get_sample_audit` so the user sees",
   ],
-  // What signing in gives (the free audits, RELEASING.md), then the trial before any price: an early session quoted
+  // What signing in gives (the free audits), then the trial before any price: an early session quoted
   // the price and never mentioned the trial. No price here, as an installed copy would go on stating an old one.
   // `agy` closes the connection on that 401, so the sample can fail until a new session.
   [

@@ -19,15 +19,10 @@
  *
  * (A token the authorization server rejects, an expired one, is a 401 too: tests/http/claudeConnector.test.ts.)
  *
- * The configuration is the runbook's first-deploy line (later --update-env-vars changes are out of its reach), so
- * a reformatted line fails the file with a message saying so. (The line's WA_INSTALL_ID only tells telemetry the
- * boxes apart; it changes no answer here.) This holds the code path, configured as the runbook
- * says. It does not check the live deployment (the metadata's `resource` is the configured value read back): that
- * is the Verify curl in docs/CLAUDE-CONNECTOR.md, a person's step, re-run when the service changes.
+ * This holds the code path, configured as the Claude box is deployed. It does not check the live deployment (the
+ * metadata's `resource` is the configured value read back): that is a person's step, re-run when the service changes.
  */
 import { afterEach, describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { createWaHttpServer, type HttpServerOptions } from "../../src/http.js";
@@ -36,34 +31,12 @@ import { SERVED_TOOLS } from "../../src/tools/registry.js";
 import type { WaConfig } from "../../src/config.js";
 import { makeDeps, testConfig } from "../helpers.js";
 
-/**
- * What the Claude box is deployed with, read from the runbook's `--set-env-vars` line (docs/CLAUDE-CONNECTOR.md),
- * so the configuration under test is the documented one and cannot drift from it unseen.
- */
-const RUNBOOK = readFileSync(join(__dirname, "..", "..", "docs", "CLAUDE-CONNECTOR.md"), "utf8");
-/** The deploy command of the Claude box: the `--set-env-vars` line after `gcloud run deploy website-auditor-mcp-claude`. */
-const DEPLOY_LINE = ((): string => {
-  const lines = RUNBOOK.split("\n");
-  const start = lines.findIndex((l) => l.includes("gcloud run deploy website-auditor-mcp-claude"));
-  return start < 0 ? "" : (lines.slice(start, start + 6).find((l) => l.includes('--set-env-vars "')) ?? "");
-})();
-function deployed(name: string): string {
-  const found = new RegExp(`${name}=([^,"]+)`).exec(DEPLOY_LINE);
-  if (!found) throw new Error(`docs/CLAUDE-CONNECTOR.md names no ${name}: the runbook's deploy line changed`);
-  return found[1];
-}
+// What the Claude box is deployed with.
 /** The address people paste. */
-const PASTED = deployed("WA_OAUTH_RESOURCE_URL");
-const ISSUER = deployed("WA_OAUTH_ISSUER");
-const SCOPES = deployed("WA_OAUTH_SCOPES").split(" ");
-const CHALLENGE = deployed("WA_AUTH_CHALLENGE");
-const TOOL_COPY = deployed("WA_TOOL_COPY");
-const LINK_CHANNEL = deployed("WA_LINK_CHANNEL");
-if (CHALLENGE !== "http" || TOOL_COPY !== "neutral") {
-  throw new Error(
-    `the runbook's Claude box line says WA_AUTH_CHALLENGE=${CHALLENGE} and WA_TOOL_COPY=${TOOL_COPY}: Claude signs in from a 401 only, and its copy is neutral (docs/CLAUDE-CONNECTOR.md)`,
-  );
-}
+const PASTED = "https://claude-mcp.website-auditor.io/mcp";
+const ISSUER = "https://api.website-auditor.io";
+const SCOPES = ["audit", "openid", "email"];
+const LINK_CHANNEL = "claude";
 
 const CLAUDE: Partial<WaConfig> = {
   oauthIssuer: ISSUER,
@@ -106,7 +79,7 @@ const toolCall = (name: string) => ({ jsonrpc: "2.0", id: 1, method: "tools/call
 const ACCOUNT_ONLY = SERVED_TOOLS.filter(requiresAccount).map((s) => s.name);
 const OPEN = SERVED_TOOLS.filter((s) => !requiresAccount(s)).map((s) => s.name);
 
-describe("the Claude box as the runbook's first-deploy line configures it: the pasted address signs a person in", () => {
+describe("the Claude box as it is deployed: the pasted address signs a person in", () => {
   // The tools that answer before anyone signs in, named on purpose: a tool added to this list opens a door that
   // Claude's sign-in prompt would otherwise guard, so it should be a decision somebody makes here.
   const OPEN_ON_PURPOSE = ["check_upgrade_status", "get_sample_audit"];
