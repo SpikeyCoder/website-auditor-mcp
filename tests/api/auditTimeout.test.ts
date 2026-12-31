@@ -3,9 +3,8 @@
  * long as a tool call's budget allows: 219s).
  *
  * The API waits up to 180s for the audit engine, then answers. At this
- * server's shared 120s, run_audit gave up first: mcp_events (Nov 2026) holds
- * five TIMEOUTs at ~120.3s, one of them an audit the engine finished at 148s
- * and the API would have delivered. A tool cuts it to what is left of its
+ * server's shared 120s, run_audit gave up first, on audits the API
+ * would have delivered. A tool cuts it to what is left of its
  * budget, never below the shared timeout. compare_competitors gives it to the
  * member's own site and to each competitor it starts; the window in which it
  * may start one is built on the shared timeout (latestStart = deadline -

@@ -97,7 +97,7 @@ describe("check_upgrade_status [Free]", () => {
     if (!res.ok) return;
     expect(res.data.status).toBe("canceled");
     expect(res.data.message).toContain("lapsed");
-    // Card 227: one tool still answers a key without Pro — never "all locked".
+    // One tool still answers a key without Pro — never "all locked".
     expect(res.data.message).toContain("get_recommendations");
     expect(res.data.message).not.toMatch(/all Website Auditor tools are locked/);
   });
@@ -229,7 +229,7 @@ describe("check_upgrade_status — a token that did not resolve", () => {
     // Never that the ACCOUNT has none: false for a member whose old chat
     // sends no credential.
     expect(res.data.message).not.toMatch(/no Website Auditor account is connected|has none/i);
-    // The way out for a chat begun before connecting (support, 2026-11-02),
+    // The way out for a chat begun before connecting,
     // last, so a first-time visitor reads "connect" first, and because the
     // instructions relay the note from its opening on.
     expect(res.data.message.endsWith(ALREADY_CONNECTED_NOTE)).toBe(true);

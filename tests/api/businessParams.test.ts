@@ -7,8 +7,8 @@
  *   businessName: params.businessName?.trim() || deriveBusinessName(host)
  *   businessCity: params.businessCity?.trim() || CITY_SENTINEL   // " "
  *
- * 1. THE MANUFACTURED NAME. `deriveBusinessName` turns "hawaiibackroad.com"
- *    into "Hawaiibackroad" — a name the business does not have. Upstream, a
+ * 1. THE MANUFACTURED NAME. `deriveBusinessName` turns "acmeislandtours.com"
+ *    into "Acmeislandtours" — a name the business does not have. Upstream, a
  *    supplied business_name OVERRIDES detection outright and is stamped
  *    `user_supplied`, the most trusted provenance there is, so chaos_tester
  *    #334's name_warning can never fire. Every MCP audit therefore scored a
@@ -16,8 +16,8 @@
  *    exact failure #334 exists to catch, applied to 100% of MCP audits.
  *
  * 2. THE CITY SENTINEL. " " existed to satisfy the upstream's old naive
- *    `if (!businessCity)` check. That check was hardened on 2026-08-01 to
- *    reject blanks — the fix for the Council Bluffs incident — so the sentinel
+ *    `if (!businessCity)` check. That check was hardened to
+ *    reject blanks, so the sentinel
  *    became a guaranteed 400. api PR #42 makes both fields optional and
  *    normalises blanks to absent, so the workaround can go entirely.
  *
@@ -47,21 +47,21 @@ function clientWith(captured: URL[]) {
 describe("the client stops inventing a business name", () => {
   it("sends no businessName when the caller gave none", async () => {
     const seen: URL[] = [];
-    await clientWith(seen).runAudit({ domain: "hawaiibackroad.com" });
-    // Absent, not "Hawaiibackroad" — the engine must be free to detect, and
+    await clientWith(seen).runAudit({ domain: "acmeislandtours.com" });
+    // Absent, not "Acmeislandtours" — the engine must be free to detect, and
     // to warn when what it detects is unverified.
     expect(seen[0].searchParams.has("businessName")).toBe(false);
   });
 
   it("sends no businessCity when the caller gave none", async () => {
     const seen: URL[] = [];
-    await clientWith(seen).runAudit({ domain: "hawaiibackroad.com" });
+    await clientWith(seen).runAudit({ domain: "acmeislandtours.com" });
     expect(seen[0].searchParams.has("businessCity")).toBe(false);
   });
 
   it("never sends the old whitespace sentinel", async () => {
     // A " " is now a 400 upstream, and before that it was the value that put a
-    // Hawaii tour company in Council Bluffs.
+    // business in the wrong city.
     const seen: URL[] = [];
     await clientWith(seen).runAudit({ domain: "example.com" });
     for (const [, v] of seen[0].searchParams) expect(v.trim()).not.toBe("");
@@ -72,11 +72,11 @@ describe("supplied values are forwarded", () => {
   it("passes a caller-supplied name and city through, trimmed", async () => {
     const seen: URL[] = [];
     await clientWith(seen).runAudit({
-      domain: "hawaiibackroad.com",
-      businessName: "  Big Island Backroad Adventures ",
+      domain: "acmeislandtours.com",
+      businessName: "  Acme Island Tours ",
       businessCity: " Hilo, HI ",
     });
-    expect(seen[0].searchParams.get("businessName")).toBe("Big Island Backroad Adventures");
+    expect(seen[0].searchParams.get("businessName")).toBe("Acme Island Tours");
     expect(seen[0].searchParams.get("businessCity")).toBe("Hilo, HI");
   });
 

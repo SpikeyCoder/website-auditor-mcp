@@ -22,9 +22,6 @@
  * not an upgrade prompt — the fix is to untrack a domain, surfaced in the
  * message." This is the same rule applied to 429, where the remedy is the reset
  * time rather than a purchase.
- *
- * Not hypothetical: 3 MCP subscribers hit OVER_QUOTA in production (11 events,
- * all inside their trial window). One of them is still paying.
  */
 import { describe, it, expect, vi } from "vitest";
 import { WaApiClient } from "../src/api/client.js";

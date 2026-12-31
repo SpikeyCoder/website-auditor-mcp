@@ -1,5 +1,5 @@
 /**
- * "Get this fix" (Trello 307, part 1): list_fixes, get_fix_facts, get_fix,
+ * "Get this fix": list_fixes, get_fix_facts, get_fix,
  * confirm_facts and check_fix.
  *
  * The API's refusals are steps of the flow, not crashes: a fix asked for before
@@ -112,7 +112,7 @@ describe("get_fix — \"Get this fix\"", () => {
     expect(res.data).toMatchObject({ status: "confirm_first", reason: "unconfirmed", confirm: CONFIRM, seen: SEEN });
     expect(res.data).not.toHaveProperty("fix");
     expect(res.data.message).toContain("Confirm your business facts first");
-    // Owner decision 1: the agent shows the owner, and never confirms for them.
+    // The agent shows the owner, and never confirms for them.
     expect(res.data.message).toMatch(/owner/);
     expect(res.data.message).toMatch(/never confirm/i);
     expect(res.data.message).toContain("confirm_facts");

@@ -1,6 +1,6 @@
 /**
  * The free audit on the hosted agents service, for Google Antigravity
- * (WA_FREE_AUDITS=antigravity, owner's ask 2026-12-15), and the trial said up front there.
+ * (WA_FREE_AUDITS=antigravity), and the trial said up front there.
  *
  * Same audit and allowance as ChatGPT's and Claude's. What differs is the copy: the service keeps
  * Claude's neutral copy (descriptions describe, they do not direct) but states the trial and the

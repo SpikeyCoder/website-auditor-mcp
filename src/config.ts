@@ -134,8 +134,7 @@ export interface WaConfig {
    * because the API answers an audit only after triggering it (up to 30s),
    * waiting up to 180s for the engine and fetching the report (up to 60s
    * more; website-auditor-api's config.js): at 120s this server gave up on
-   * audits the API was about to deliver (mcp_events, Nov 2026: five TIMEOUTs
-   * at ~120.3s, one of them an audit that finished at 148s). Never below requestTimeoutMs, so a request
+   * audits the API was about to deliver. Never below requestTimeoutMs, so a request
    * timeout raised by hand still lengthens it.
    * A tool cuts it to what is left of TOOL_CALL_BUDGET_MS, never below
    * requestTimeoutMs (auditTimeoutWithin). compare_competitors gives it to the
@@ -379,7 +378,7 @@ export function isDirectoryChannel(config: Pick<WaConfig, "upsellStyle" | "toolC
  * Whether a free account's monthly cap (3 audits a UTC month) may state the Pro offer and link the trial
  * paywall. Every surface that is not directory-listed may, and so may the hosted Claude connector: its
  * paywall answers already state the trial (upgradeOffer.ts mayPromote), and its descriptions and
- * instructions stay neutral, which is what Anthropic's directory review reads (owner, 2026-12-21). The
+ * instructions stay neutral, which is what Anthropic's directory review reads. The
  * Claude connector is told by its shape (link style, neutral copy, the claude link channel), not by this
  * server's free-audit flag, because the API decides on its own whether to send a cap. The hosted ChatGPT
  * server (`upsellStyle: "info"`) keeps the cap informational: OpenAI's guidelines 5.1.
@@ -394,7 +393,7 @@ export function capStatesOffer(config: Pick<WaConfig, "upsellStyle" | "toolCopy"
  * tool descriptions) and in a spent allowance. Only Antigravity's (the Claude connector states them in a
  * spent monthly allowance too, but not up front: capStatesOffer): its published plugin rules, read
  * 2026-12-15, have nothing against it, where OpenAI's and Anthropic's reviews do, and without it the
- * plugin read as if there were no trial (owner, 2026-12-15). The rest of neutral copy stays: it
+ * plugin read as if there were no trial. The rest of neutral copy stays: it
  * describes the tools and does not direct the model.
  */
 export function statesTermsUpFront(channel: FreeAuditsChannel | boolean | undefined): boolean {

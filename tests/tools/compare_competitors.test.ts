@@ -367,7 +367,7 @@ describe("compare_competitors — the market scope is the question's, not each d
 
   it("applies one business_location to the primary AND every competitor", async () => {
     // Deliberate: a comparison asks about one market — "who does ChatGPT
-    // recommend for a trauma retreat in Chiang Mai" — so the place belongs to
+    // recommend for a yoga retreat in Chiang Mai" — so the place belongs to
     // the question. Scoring competitors globally while scoring the caller
     // locally would compare two different questions and call it a ranking.
     const runAudit = vi.fn(async ({ domain }: { domain: string }) => ok(domain));

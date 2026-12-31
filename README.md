@@ -96,8 +96,8 @@ every one of them as you. The result names the market it used, so a scoped
 comparison is never mistaken for a global one.
 
 ```text
-"Check AI visibility for hawaiibackroad.com,
- the business is Big Island Backroad Adventures in Hilo, HI"
+"Check AI visibility for acme.com,
+ the business is Acme Tours in Hilo, HI"
 ```
 
 ---

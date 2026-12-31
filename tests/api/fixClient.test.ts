@@ -1,5 +1,5 @@
 /**
- * The "Get this fix" routes (Trello 307, part 1): website-auditor-api
+ * The "Get this fix" routes: website-auditor-api
  * src/routes/fix.js, README "Get this fix (served fixes)".
  *
  * Their refusals are normal outcomes for an agent, and the generic mapping

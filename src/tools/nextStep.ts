@@ -4,8 +4,7 @@
  * site: to track the site they just asked about against a competitor, with the
  * first weekly check coming back before the trial ends.
  *
- * WHY. Since 2026-10-15 only 1 of 13 trial users tracked a site, and the ones who
- * tracked a site and compared it with a competitor converted best. The member is
+ * WHY. Tracking a site against a competitor is what shows a trial its worth. The member is
  * already in the assistant with their own audit in front of them, which is where
  * the offer costs one sentence.
  *

@@ -5,10 +5,8 @@
  * DISTINCT people install this server. Keyless events carry no api_key_id and no
  * user_id — by design, there is no key to resolve identity from — and the MCP
  * re-initialises on every client launch or reconnect, so session_init counts are
- * inflated by restarts. 102 keyless sessions in July 2026 could have been 6
- * people or 60, and nothing in the data separated those cases. Without this,
- * "are developers bouncing off the paywall?" is unanswerable and any fix for it
- * is unmeasurable.
+ * inflated by restarts: the same number of sessions could be a few people or
+ * many, and nothing in the data separated those cases.
  *
  * ANONYMOUS BY CONSTRUCTION. A random v4 UUID — never derived from hostname,
  * username, MAC address, or anything else about the machine. It is not a

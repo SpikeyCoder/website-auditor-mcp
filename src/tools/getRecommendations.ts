@@ -2,7 +2,7 @@
  * get_recommendations [any key]
  *
  * Read-only. Returns the next steps from the domain's latest audit, each built
- * from that audit's own evidence (website-auditor-api #131, card 227). Wired to
+ * from that audit's own evidence (website-auditor-api #131). Wired to
  * `client.getRecommendations` (GET /api/recommendations); the client strips the
  * API's `success` envelope, so this tool returns `{ run_id, tier?,
  * recommendations: [{ id, rank, action, why, expected_impact, effort, source,

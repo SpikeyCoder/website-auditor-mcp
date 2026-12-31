@@ -14,11 +14,11 @@
  * `summary` sentence as well — the same treatment `is_simulated` already gets,
  * for the same reason.
  *
- * Two shapes arrive unverified, both from real production data:
+ * Two shapes arrive unverified, both seen in real reports:
  *   - domain_fallback: identification found nothing and the name was
- *     manufactured from the hostname slug ("Hawaiibackroad").
+ *     manufactured from the hostname slug ("Acmeislandtours").
  *   - a single uncorroborated witness: confidence "high" off one source, which
- *     is how the LLM's "Castillo" was adopted for canlis.com.
+ *     is how the LLM's "Castillo" was adopted for another restaurant.
  *
  * Back-compat is load-bearing: chaos_tester ships these fields, but a report
  * produced BEFORE that deploy (or replayed from cache) has no `identification`

@@ -180,7 +180,7 @@ describe("tool registry", () => {
     }
   });
 
-  it("get_fix is \"Get this fix\" (owner decision 2)", () => {
+  it("get_fix is \"Get this fix\"", () => {
     const spec = SERVED_TOOLS.find((t) => t.name === "get_fix")!;
     expect(spec.title).toBe("Get this fix");
     expect(spec.description).toContain('"Get this fix"');
@@ -192,7 +192,7 @@ describe("tool registry", () => {
     expect(schema.safeParse({ domain: "acme.com", kind: 3 }).success).toBe(false);
   });
 
-  it("confirm_facts tells the agent to show the owner and never confirm for them (owner decision 1)", () => {
+  it("confirm_facts tells the agent to show the owner and never confirm for them", () => {
     const spec = SERVED_TOOLS.find((t) => t.name === "confirm_facts")!;
     expect(spec.description).toMatch(/show(ing)? the owner/i);
     expect(spec.description).toMatch(/never confirm facts on the owner's behalf/i);
@@ -205,7 +205,7 @@ describe("tool registry", () => {
     expect(parsed.seen).toEqual(seen);
   });
 
-  it("generate_schema keeps its triggers and points at get_fix for a finished fix (owner decision 3)", () => {
+  it("generate_schema keeps its triggers and points at get_fix for a finished fix", () => {
     const spec = SERVED_TOOLS.find((t) => t.name === "generate_schema")!;
     for (const trigger of ['"schema,"', '"structured data,"', '"JSON-LD,"']) expect(spec.description).toContain(trigger);
     expect(spec.description).toContain("get_fix");
@@ -213,7 +213,7 @@ describe("tool registry", () => {
   });
 
   it("get_recommendations answers any key: free-tier, and says what Pro adds", () => {
-    // Card 227: the API answers a key without Pro with the free list.
+    // The API answers a key without Pro with the free list.
     const spec = SERVED_TOOLS.find((t) => t.name === "get_recommendations")!;
     expect(spec.tier).toBe("free");
     expect(spec.description).toMatch(/any Website Auditor API key/i);

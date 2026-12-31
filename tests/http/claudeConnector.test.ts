@@ -307,7 +307,7 @@ describe("neutral tool copy (WA_TOOL_COPY=neutral)", () => {
     expect(d("get_changes")).toContain("scheduled monitoring adds weekly re-audits to the series but is not required");
     expect(d("generate_schema")).toContain("the draft is not meant to be used as returned");
     expect(d("track_site")).toContain("Passing enabled: false stops monitoring by deleting the enrollment.");
-    // Owner decision 1 as a fact about the tool: it records the owner's own
+    // The owner-confirms rule as a fact about the tool: it records the owner's own
     // confirmation of facts they were shown, sent back exactly.
     expect(d("confirm_facts")).toContain("records the owner's own confirmation of facts they were shown");
     expect(d("confirm_facts")).toContain("exactly as it was handed out");

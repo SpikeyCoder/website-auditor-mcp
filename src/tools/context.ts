@@ -197,8 +197,8 @@ export const ALREADY_CONNECTED_OPENING = "Already connected an account and still
  * connecting can keep sending no credential; in Codex or Cursor the cause is
  * a login to this server that did not take, fixed by signing in again.
  *
- * Support, 2026-11-02: a member connected twice and every call from the chat
- * they started before connecting still arrived with no credential. Nothing
+ * Every call from a chat started before connecting can keep arriving with no
+ * credential, however often the member connects. Nothing
  * here can tell that from a first visit (no credential is no credential), so
  * every answer to a request that carried no connection (details
  * "not_connected", or tier "none" over Mixed Auth) carries it: the gate's AUTH_REQUIRED
@@ -621,7 +621,7 @@ export function fromApiError(
  * and its siblings — never an upsell; see below). Every other tier, verified
  * or not, proceeds: the API decides what a key without Pro gets. Used by
  * get_recommendations, which the API answers for any key since
- * website-auditor-api #131 (card 227); gateProTool runs it first, so both
+ * website-auditor-api #131; gateProTool runs it first, so both
  * gates say the same thing about a missing or bad key.
  *
  * `site`: see gateProTool.

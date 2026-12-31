@@ -4,9 +4,7 @@
  *
  * Everything else here is mediated by inference: the tool list and the
  * instructions string only matter if the model connects the conversation to the
- * capability. Production says that connection mostly does not happen — 466
- * installs produced 2,531 session_init events and only 29 installs that ever
- * called a tool, so in 94% of installs the tools were listed, present, and never
+ * capability, and often it does not: the tools are listed, present, and never
  * chosen. Prompts render in the host UI as something you can click.
  *
  * Two properties make the set convert rather than merely exist:
@@ -112,7 +110,7 @@ export const PROMPT_SPECS: PromptSpec[] = [
   },
   {
     // No arguments and no key required: the only entry point that works for
-    // every install, including the 94% that have never called anything.
+    // every install, including those that have never called anything.
     name: "see_sample_report",
     title: "See a sample report (no key needed)",
     description:

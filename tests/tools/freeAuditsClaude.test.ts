@@ -1,6 +1,6 @@
 /**
- * The free audit on the hosted Claude service (WA_FREE_AUDITS=claude, owner's
- * ask 2026-11-12): the ChatGPT free audit (freeAudits.test.ts) with the Claude
+ * The free audit on the hosted Claude service (WA_FREE_AUDITS=claude):
+ * the ChatGPT free audit (freeAudits.test.ts) with the Claude
  * box's settings, link style and neutral copy. The API decides eligibility and
  * the engine applies the same per-account limits; this only lets the tools
  * offer it, in words Anthropic's directory review accepts.

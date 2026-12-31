@@ -7,8 +7,7 @@
 # `npm publish` succeeded, and the versions just quietly disagreed. The cost was
 # that get_sample_audit (the free, no-key demo), the telemetry that would have
 # revealed the gap, and the storefront copy were all invisible to real users for
-# days — and the resulting "MCP doesn't convert" reading was an artifact of a
-# release process, not of demand.
+# days.
 #
 # ORDER IS NOT A PREFERENCE. server.json points the registry entry at a specific
 # npm identifier + version, so that npm version must already exist. npm first,
@@ -543,8 +542,7 @@ $(printf '\033[1m== Remaining, by hand\033[0m')
    Then confirm the release REACHED someone, which is the check that would
    have caught the 1.0.6 situation — publishing is not the same as arriving:
 
-     select server_version, count(*) from mcp_events
-      where created_at > now() - interval '1 day' group by 1;
+     look at the server_version real clients reported in the last day.
 
    Until a real client reports ${VERSION}, this release has reached nobody.
    The Claude Desktop directory has lagged the registry even after a

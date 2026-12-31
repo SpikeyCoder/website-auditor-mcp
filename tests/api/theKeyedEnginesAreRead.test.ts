@@ -1,6 +1,5 @@
 /**
- * Google AI Overviews and Microsoft Copilot are read like the four
- * (chaos_tester Trello 274).
+ * Google AI Overviews and Microsoft Copilot are read like the four.
  *
  * A paid audit scores six engines and pools its overall over all six; a free
  * one asks the four and records the two as locked, with no platform row. So:

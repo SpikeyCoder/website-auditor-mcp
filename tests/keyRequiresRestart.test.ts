@@ -8,11 +8,6 @@
  * their config, asks again, and gets the byte-identical error they just acted
  * on. The only available conclusion is that the product is broken.
  *
- * WHY IT MATTERS NOW. On 2026-08-05 two paying subscribers were found with
- * zero API keys ever created and zero API calls ever made — one of whom had
- * been billed since 2026-07-28. Whatever else stopped them, none of the three
- * messages they could have hit told them this step existed.
- *
  * Three surfaces, one rule, so they cannot drift apart:
  *   - gateProTool AUTH_REQUIRED  (no key configured)
  *   - gateProTool INVALID_KEY    (key revoked → mint a new one)

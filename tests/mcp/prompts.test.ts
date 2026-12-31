@@ -1,9 +1,7 @@
 /**
  * Prompts are the only discovery surface in this package that does not depend on
  * a model inferring relevance: the host renders them as something a human can
- * click. Production says that matters — 466 installs produced 2,531 session_init
- * events and only 29 installs that ever called a tool, so in 94% of installs the
- * tool list was present and never chosen.
+ * click. That matters because a tool list can be present and never chosen.
  *
  * These tests pin the contract the Claude connector directory renders (stable
  * snake_case names, a human title and description on each) and the one property

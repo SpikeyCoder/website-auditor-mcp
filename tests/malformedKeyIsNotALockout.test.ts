@@ -4,14 +4,8 @@
  * website-auditor-api returns 401 from four different places — no key, a key
  * without the `wa_` prefix, a well-formed key it cannot find, and a key it
  * found and refused — and the MCP client mapped all of them to INVALID_KEY.
- * So `mcp_events.error_code` could not separate someone pasting the wrong
+ * So the error code in telemetry could not separate someone pasting the wrong
  * string during setup from a paying customer whose key had been revoked.
- *
- * That gap is not academic. On 2026-08-06 six tool calls failed this way in an
- * hour across two installs, and telling them apart needed a latency
- * side-channel (the API answers a bad prefix in 1-4ms because it rejects
- * before touching the database, against 215-657ms for a real lookup) rather
- * than the event stream that exists to answer exactly this.
  *
  * WHAT MUST NOT CHANGE is what the user reads. Both cases still produce the
  * same sentence, led by the API's own wording. Only the code splits.

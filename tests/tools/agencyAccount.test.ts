@@ -1,6 +1,5 @@
 /**
- * An Agency account through the MCP's own path (Trello card 239, functional
- * test I-07): the real WaApiClient and the real DefaultSubscriptionProvider,
+ * An Agency account through the MCP's own path: the real WaApiClient and the real DefaultSubscriptionProvider,
  * against a stand-in for website-auditor-api's key-authed routes that answers
  * the way the API does for an Agency subscription.
  *

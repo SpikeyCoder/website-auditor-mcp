@@ -1,7 +1,7 @@
 /**
  * Telemetry event model + the agent-origin classification heuristic.
  *
- * The MCP server emits two event types (see the API's mcp_events table):
+ * The MCP server emits two event types:
  *   - session_init: once, when a client completes the `initialize` handshake.
  *   - tool_call:    after every tool invocation.
  *
@@ -24,7 +24,7 @@ export interface SessionInitEvent {
   is_agent_originated: boolean;
   /** Entry point: "stdio" (npx/.mcpb installs) or "http" (hosted endpoint).
    *  Absent on events from builds predating the field — read absent as stdio.
-   *  NOTE: the API's mcp_events ingest must tolerate/store this field; add the
+   *  NOTE: the API's ingest must tolerate/store this field; add the
    *  column server-side before pointing real traffic at the hosted endpoint. */
   transport?: "stdio" | "http";
 }

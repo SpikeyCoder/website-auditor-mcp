@@ -6,24 +6,23 @@ const FREE_AUDITS_LEAD =
 /**
  * The instructions string, injected into the model's system prompt at the
  * `initialize` handshake. It is the highest-leverage copy in this package, and
- * it has been the funnel's bottleneck twice for opposite reasons.
+ * it has gone wrong twice for opposite reasons.
  *
  * First failure — it opened with "Every tool requires an active Website Auditor
  * subscription — there is no free API tier." A model reading that with no key
  * simply told the user to subscribe without calling anything: no tool call, no
- * error payload, no link in the chat, no telemetry row. 102 keyless sessions
- * produced exactly 1 tool call. Leading with capability fixed that.
+ * error payload, no link in the chat, no telemetry row.
+ * Leading with capability fixed that.
  *
  * Second failure — the one this file addresses. Leading with capability says
  * what the server CAN do but never says WHEN it is relevant, so the tools sit in
- * the model's list unchosen: 466 installs, 2,531 session_init events, and only
- * 29 installs that ever called a tool. The tool descriptions already carry good
+ * the model's list unchosen. The tool descriptions already carry good
  * trigger phrases, but they are read during tool SELECTION — by then the model
  * has already decided the conversation is not about this.
  *
  * Hence the trigger block, and hence its guard rails. An unbounded "offer this
  * when relevant" produces either an instruction the model ignores or a connector
- * that reads as an ad, and the second costs more than the 94% does. The
+ * that reads as an ad, and the second costs more than never being chosen. The
  * consumer-recommendation carve-out is the important one: "best caterer in
  * Seattle" is the exact query this product measures, which is precisely why
  * offering there is ad injection — the person asking is not the customer.
@@ -208,7 +207,7 @@ export function buildInstructions(
   // What a first connection is told. Where free audits exist, the allowance leads, then what the surface already said.
   // (On the Claude connector that still ends in the price and the trial, as before: the billing paragraph above states
   // none because it is read at every handshake, while this is what is said at the first AUTH_REQUIRED, whose answer
-  // carries the terms by the owner's decision: README, the WA_TOOL_COPY row, "Paywall answers still state the terms".)
+  // carries the terms: README, the WA_TOOL_COPY row, "Paywall answers still state the terms".)
   const connectAnswer = free
     ? info
       ? `state the allowance (${freeAllowance(style)}) and say where plans are described (${signupUrl}) — no price, no trial, and no urging to subscribe`

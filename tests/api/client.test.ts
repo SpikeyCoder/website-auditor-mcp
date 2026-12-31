@@ -458,7 +458,7 @@ describe("WaApiClient.getRecommendations — wired to GET /api/recommendations",
     expect(res).not.toHaveProperty("success");
   });
 
-  it("keeps the tier, the run and every field of each step (card 227)", async () => {
+  it("keeps the tier, the run and every field of each step", async () => {
     const recommendations = [
       {
         action: "Unlock the 3 places AI checks that don't list you yet",
