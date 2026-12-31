@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 /**
  * The Codex plugin's version moves when the plugin does.
  *
- * The rule (docs/CODEX-PLUGIN.md, codex-plugin/README.md): bump
+ * The rule (codex-plugin/README.md): bump
  * .codex-plugin/plugin.json `version` when anything in codex-plugin/ changes
  * other than its README. Nothing enforced it, and codex-plugin/ stayed at
  * 0.1.0 through a new skill (build-growth-plan), a relicence and the mcp#88

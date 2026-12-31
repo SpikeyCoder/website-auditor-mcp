@@ -11,9 +11,9 @@ import { PROMPT_SPECS } from "../src/mcp/prompts.js";
  * a user hits it.
  *
  * The skills are the same files as codex-plugin/'s: both re-express the
- * MCP prompts from src/mcp/prompts.ts as instructions. docs/CODEX-PLUGIN.md
- * states the rule — "if the prompts change, change the skills in the same
- * PR" — and admits nothing enforces it. Now something does, two ways: skills
+ * MCP prompts from src/mcp/prompts.ts as instructions. The
+ * rule is "if the prompts change, change the skills in the same PR", held
+ * two ways: skills
  * must map 1:1 onto PROMPT_SPECS, and the two plugin copies must stay
  * byte-identical, so a fix to one copy cannot silently miss the other.
  */

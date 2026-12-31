@@ -3,7 +3,7 @@
 # every npx/.mcpb install runs is unaffected by this image.
 #
 # Deploy: gcloud run deploy website-auditor-mcp --source . --region us-central1
-# (see docs/CODEX-PLUGIN.md → Phase 2). Runtime env is set on the service, not
+# Runtime env is set on the service, not
 # baked here: WA_UPSELL_STYLE=info, WA_INSTALL_ID, WA_APPS_CHALLENGE_TOKEN.
 
 FROM node:22-slim AS build

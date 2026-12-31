@@ -33,7 +33,6 @@ const json = (f: string) => JSON.parse(text(f));
 const ALLOWED: Record<string, RegExp[]> = {
   "*": [/`?scores\.seo`?/g],
   "README.md": [/as `seo`/g],
-  "docs/SUBMISSION-TESTS.md": [/`seo` \(the\s+crawlability-and-markup proxy\)/g],
   "served instructions": [/doing SEO work/g],
 };
 const allowedFor = (where: string) =>
@@ -69,10 +68,6 @@ const SURFACES: Array<[string, string]> = [
   ...PROMPT_SPECS.map((p) => [`prompt title ${p.name}`, p.title] as [string, string]),
   ["codex-plugin/README.md", text("codex-plugin/README.md")],
   ["cursor-plugin/README.md", text("cursor-plugin/README.md")],
-  ["docs/CODEX-PLUGIN.md", text("docs/CODEX-PLUGIN.md")],
-  ["docs/CURSOR-PLUGIN.md", text("docs/CURSOR-PLUGIN.md")],
-  // The submission checklist a directory reviewer follows (review round 5).
-  ["docs/SUBMISSION-TESTS.md", text("docs/SUBMISSION-TESTS.md")],
   ["codex plugin.json", text("codex-plugin/.codex-plugin/plugin.json")],
   ["cursor plugin.json", text("cursor-plugin/.cursor-plugin/plugin.json")],
   ...[...skills("codex-plugin"), ...skills("cursor-plugin")].map((f) => [f, text(f)] as [string, string]),

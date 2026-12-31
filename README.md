@@ -202,7 +202,7 @@ The one-click config arrives with an empty `WA_API_KEY` — the sample report
 works as-is; fill the key in under **Settings → MCP** to audit real domains.
 There is also a packaged **Cursor plugin** (this server plus the prompts as
 skills) in [`cursor-plugin/`](cursor-plugin/); its Cursor Marketplace listing
-is pending — status in [docs/CURSOR-PLUGIN.md](docs/CURSOR-PLUGIN.md).
+is pending.
 
 Restart the client and the tools appear.
 

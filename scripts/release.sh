@@ -211,7 +211,7 @@ if [ "$TOKEN_KIND" != none ]; then
   case "$TOKEN_KIND" in
     refused:*)
       [ -t 0 ] \
-        || die "the GitHub token from ${TOKEN_FROM} is a ${TOKEN_KIND#refused:}… token, and the MCP registry only accepts a personal access token (ghp_… or github_pat_…), so the registry step would fail after npm. Set GH_TOKEN to a fine-grained personal access token owned by ${NS_OWNER} (RELEASING.md), or run 'npm run release' from a terminal to log in by the GitHub device flow. Nothing was published by this run." ;;
+        || die "the GitHub token from ${TOKEN_FROM} is a ${TOKEN_KIND#refused:}… token, and the MCP registry only accepts a personal access token (ghp_… or github_pat_…), so the registry step would fail after npm. Set GH_TOKEN to a fine-grained personal access token owned by ${NS_OWNER} (the release runbook), or run 'npm run release' from a terminal to log in by the GitHub device flow. Nothing was published by this run." ;;
   esac
   command -v gh >/dev/null 2>&1 \
     || die "the gh CLI is needed to check which GitHub account the token from ${TOKEN_FROM} belongs to. Install gh, or unset the token to log in by the GitHub device flow. Nothing was published by this run."
@@ -332,7 +332,7 @@ else
   # token to mint from, so the registry step could never get a token: release-lib's
   # release_mint_token refuses this case. Stop while nothing has shipped,
   # whatever the token on disk says (it lives 300s; a release outlasts it).
-  die "no GitHub token (MCP_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN or a gh login) and no terminal, so no registry token can be minted for the registry step. Set GH_TOKEN to a fine-grained personal access token owned by ${NS_OWNER} (RELEASING.md), or run 'npm run release' from a terminal you can type into. Nothing was published by this run."
+  die "no GitHub token (MCP_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN or a gh login) and no terminal, so no registry token can be minted for the registry step. Set GH_TOKEN to a fine-grained personal access token owned by ${NS_OWNER} (the release runbook), or run 'npm run release' from a terminal you can type into. Nothing was published by this run."
 fi
 fi   # GH_MINT = 0
 else
@@ -346,7 +346,7 @@ fi   # REG_HAS = 0
 # bundle runs and shows (the code, the manifests, the lockfile, tsconfig,
 # README, LICENSE, the icon, and .mcpbignore, which decides what goes in) with
 # the commit npm published from (npm view … gitHead). Other files the bundle
-# happens to carry (scripts/, RELEASING.md, …) are never run and not compared.
+# happens to carry (scripts/, CLAUDE.md, …) are never run and not compared.
 # Without this,
 # code merged since then (#81-#84 landed after 1.0.24) would be packed under
 # the old version's name. Fails closed: if npm cannot say which
@@ -452,7 +452,7 @@ if [ "$PACK" = 1 ]; then
     echo "   ! ${PACK_WHY}; going on to the registry, which does not need it"
   fi
 else
-  echo "   ! not packing the .mcpb: ${PACK_WHY}. Pack it from the commit npm published ${VERSION} from (RELEASING.md step 3) for the GitHub release."
+  echo "   ! not packing the .mcpb: ${PACK_WHY}. Pack it from the commit npm published ${VERSION} from (step 3 of the release runbook) for the GitHub release."
 fi
 
 # ── 2. npm — before the registry; the registry entry references it ────

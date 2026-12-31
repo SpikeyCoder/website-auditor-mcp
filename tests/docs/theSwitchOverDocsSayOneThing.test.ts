@@ -3,7 +3,7 @@
  *
  * The extension switch-over gives one set of steps (the owner's words) and one production address, and every
  * repository that says them pins the same words in its own tests. This repo's README is the one place here that says them, so this holds
- * the README to the same words and to the address the deployment runbook deploys, and holds the public texts
+ * the README to the same words and to the address the Claude box is deployed with, and holds the public texts
  * named below to two rules:
  *
  *   - nothing links the page at claude.com/connectors/website-auditor: until Anthropic approves the connector's
@@ -18,15 +18,8 @@ import { join } from "node:path";
 const ROOT = join(__dirname, "..", "..");
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 
-/** The address the Claude box is deployed with: the runbook's WA_OAUTH_RESOURCE_URL. */
-function deployedAddress(): string {
-  const lines = read("docs/CLAUDE-CONNECTOR.md").split("\n");
-  const start = lines.findIndex((l) => l.includes("gcloud run deploy website-auditor-mcp-claude"));
-  const line = start < 0 ? undefined : lines.slice(start, start + 6).find((l) => l.includes('--set-env-vars "'));
-  const found = line && /WA_OAUTH_RESOURCE_URL=(https:\/\/[^,\s"]+)/.exec(line);
-  if (!found) throw new Error("docs/CLAUDE-CONNECTOR.md's Claude box deploy command names no WA_OAUTH_RESOURCE_URL");
-  return found[1];
-}
+/** The address the Claude box is deployed with. */
+const DEPLOYED = "https://claude-mcp.website-auditor.io/mcp";
 
 const STEPS = [
   'In Claude, go to Customize > Connectors, click + Add, then Add custom connector.',
@@ -41,11 +34,9 @@ describe("the README's steps for Claude", () => {
   const readme = read("README.md");
 
   it("are the owner's words, in order, with the address the Claude box is deployed with", () => {
-    const address = deployedAddress();
-    expect(address).toBe("https://claude-mcp.website-auditor.io/mcp");
     const at = STEPS.map((step, i) => {
       // The README writes the address as inline code, so the full stop after it is not part of it.
-      const text = `${i + 1}. ${step.replace("{{SERVER_URL}}", `\`${address}\``)}`;
+      const text = `${i + 1}. ${step.replace("{{SERVER_URL}}", `\`${DEPLOYED}\``)}`;
       expect(readme, `step ${i + 1}`).toContain(text);
       return readme.indexOf(text);
     });
@@ -55,7 +46,7 @@ describe("the README's steps for Claude", () => {
 
   it("name only the deployed address", () => {
     const addresses = new Set(readme.match(/https:\/\/claude-mcp\.[a-z.-]+\/mcp/g));
-    expect([...addresses]).toEqual([deployedAddress()]);
+    expect([...addresses]).toEqual([DEPLOYED]);
   });
 
   it("send extension users to the help page for the date, and state no date of their own", () => {
@@ -108,7 +99,7 @@ describe("the public texts", () => {
   };
   const sources = (): string[] => published().filter((f) => f.startsWith("src/"));
   // What a person reads as an offer: the README, the manifests, the plugin packs and the source's own copy.
-  // (The runbook and release notes may name the old price as history, so they are not in this set.)
+  // (The release notes may name the old price as history, so they are not in this set.)
   const offerTexts = (): string[] => published().filter((f) => ["README.md", "manifest.json", "server.json", "package.json"].includes(f)
     || f.startsWith("src/") || f.startsWith("codex-plugin/") || f.startsWith("cursor-plugin/")
     || f.startsWith(".cursor-plugin/") || f.startsWith(".agents/"));
@@ -119,7 +110,6 @@ describe("the public texts", () => {
   const APPROVED_LISTING: string | null = null;
   it("never link a connectors page on claude.com or claude.ai, which is still the old extension's, anywhere the repo publishes", () => {
     expect(published()).toContain("README.md");
-    expect(published()).toContain("docs/CLAUDE-CONNECTOR.md");
     for (const file of published()) {
       const text = APPROVED_LISTING ? read(file).split(APPROVED_LISTING).join("") : read(file);
       expect(text, file).not.toMatch(/claude\.(com|ai)\/(directory\/)?connectors?(?![A-Za-z0-9-])/);

@@ -1,7 +1,7 @@
 /**
  * scripts/check-hosted.mjs: do the two hosted services (ChatGPT's and Claude's) run the same server?
  *
- * They are one source deployed twice, and a hosted release deploys both by hand (RELEASING.md): deploying one leaves
+ * They are one source deployed twice, and a hosted release deploys both by hand: deploying one leaves
  * the other's users on the old build, and a deploy from the wrong folder replaces a service with another app
  * entirely (the deploy finishes normally and the tools answer 404). Nothing warned of either. The script asks each
  * service the three read-only questions a client asks first (/health, initialize, tools/list), says whether they
@@ -247,17 +247,15 @@ describe("it always runs", () => {
 });
 
 describe("the script's place in the repository", () => {
-  it("is an npm script, and RELEASING.md says to run it after a hosted release", () => {
+  it("is an npm script", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
     expect(pkg.scripts["check:hosted"]).toBe("node scripts/check-hosted.mjs");
-    expect(readFileSync(join(ROOT, "RELEASING.md"), "utf8")).toContain("npm run check:hosted");
   });
 
-  it("defaults to the two production addresses the runbook names, and is not shipped in the npm package", () => {
+  it("defaults to the two production addresses, and is not shipped in the npm package", () => {
     const src = readFileSync(SCRIPT, "utf8");
     for (const url of ["https://mcp.website-auditor.io", "https://claude-mcp.website-auditor.io"]) {
       expect(src).toContain(url);
-      expect(readFileSync(join(ROOT, "RELEASING.md"), "utf8")).toContain(url);
     }
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { files: string[] };
     expect(pkg.files.some((f) => f.startsWith("scripts"))).toBe(false);

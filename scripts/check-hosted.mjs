@@ -3,7 +3,7 @@
 // Do the two hosted services run the same server?
 //
 // The ChatGPT service (website-auditor-mcp) and the Claude service (website-auditor-mcp-claude) are one source
-// deployed twice, by hand (RELEASING.md). Deploying one leaves the other's users on the old build, and a deploy from
+// deployed twice, by hand (the release runbook). Deploying one leaves the other's users on the old build, and a deploy from
 // the wrong folder replaces a service with another app: the deploy finishes normally and the tools answer 404.
 // Nothing warned of either, so after a hosted release, run:
 //
@@ -14,7 +14,7 @@
 // tools/list on /mcp. It calls no tool and needs no account. What it checks: each service answers as this server
 // (/health says {"ok":true,"version":...}); /health and initialize name the same version; the two services name the
 // same version (and --expect's); they list the same tool names. What it cannot see: two builds of one version number
-// look alike (RELEASING.md: check the endpoint, not the number), and each service's instructions and tool
+// look alike (the release runbook: check the endpoint, not the number), and each service's instructions and tool
 // descriptions differ by design (the Claude connector's copy is neutral), so they are not compared.
 //
 // Exit status: 0 they agree; 1 they answer as this server but disagree; 2 a service does not answer as this server
@@ -102,7 +102,7 @@ async function ask(base) {
     throw new Error(`could not be reached (${e instanceof Error ? e.message : e})`);
   }
   const wrongCode =
-    "The wrong code may be live (a deploy from another repository's folder): send traffic back to the last good revision (RELEASING.md).";
+    "The wrong code may be live (a deploy from another repository's folder): send traffic back to the last good revision (the release runbook).";
   let text;
   try {
     text = await res.text();
@@ -165,7 +165,7 @@ function compare(a, b, expectVersion) {
     }
   }
   if (a.said.health !== b.said.health) {
-    problems.push(`${a.name} is on ${a.said.health} and ${b.name} is on ${b.said.health}: deploy the older one (RELEASING.md)`);
+    problems.push(`${a.name} is on ${a.said.health} and ${b.name} is on ${b.said.health}: deploy the older one (the release runbook)`);
   }
   const onlyA = a.said.tools.filter((t) => !b.said.tools.includes(t));
   const onlyB = b.said.tools.filter((t) => !a.said.tools.includes(t));

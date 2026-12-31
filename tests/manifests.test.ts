@@ -174,7 +174,7 @@ describe("published manifests stay in sync with the code", () => {
   // ── Claude Desktop directory submission requirements ──────────────
   //
   // The directory is a fourth channel with its own form and a human review
-  // queue (see RELEASING.md). get_sample_audit makes this a LOCAL connector,
+  // queue. get_sample_audit makes this a LOCAL connector,
   // which is held to a stricter bar, and the docs are blunt about the cost of
   // getting it wrong: "Missing or incomplete privacy policies result in
   // immediate rejection." Audited by hand on 2026-08-04 and all passing;
@@ -419,5 +419,11 @@ describe("published manifests stay in sync with the code", () => {
     expect(listed, "track_site is served but not listed").toBeTruthy();
     expect(listed.description).not.toMatch(/establish(es)? the history/i);
     expect(listed.description).toContain("a history every audit already accrues, tracked or not");
+  });
+});
+
+describe("the published build", () => {
+  it("carries no source comments: they stay in src/", () => {
+    expect(read("tsconfig.json").compilerOptions.removeComments).toBe(true);
   });
 });
